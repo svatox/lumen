@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from samovar_lite import util
+from lumen import util
 
 
 @pytest.mark.parametrize(

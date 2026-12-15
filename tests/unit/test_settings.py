@@ -1,7 +1,7 @@
 import json
 
-from samovar_lite import settings as settings_module
-from samovar_lite.settings import Settings
+from lumen import settings as settings_module
+from lumen.settings import Settings
 
 
 def test_defaults_when_file_is_missing(tmp_path):
@@ -58,10 +58,24 @@ def test_settings_from_before_the_rename_are_picked_up(tmp_path, monkeypatch):
     legacy = tmp_path / "fast-pot-player" / "settings.json"
     legacy.parent.mkdir()
     legacy.write_text(json.dumps({"volume": 35}), encoding="utf-8")
-    current = tmp_path / "samovar-lite" / "settings.json"
+    current = tmp_path / "lumen" / "settings.json"
     monkeypatch.setattr(settings_module, "CONFIG_FILE", str(current))
-    monkeypatch.setattr(settings_module, "LEGACY_FILE", str(legacy))
+    monkeypatch.setattr(settings_module, "LEGACY_FILES", (str(legacy),))
     settings = Settings(str(current))
     assert settings["volume"] == 35
     settings.save()
     assert json.loads(current.read_text(encoding="utf-8"))["volume"] == 35
+
+
+def test_settings_from_samovar_lite_are_picked_up(tmp_path, monkeypatch):
+    legacy = tmp_path / "samovar-lite" / "settings.json"
+    legacy.parent.mkdir()
+    legacy.write_text(json.dumps({"volume": 42, "ui_language": "zh_CN"}), encoding="utf-8")
+    current = tmp_path / "lumen" / "settings.json"
+    monkeypatch.setattr(settings_module, "CONFIG_FILE", str(current))
+    monkeypatch.setattr(settings_module, "LEGACY_FILES", (str(legacy),))
+    settings = Settings(str(current))
+    assert settings["volume"] == 42
+    assert settings["ui_language"] == "zh_CN"
+    settings.save()
+    assert json.loads(current.read_text(encoding="utf-8"))["volume"] == 42

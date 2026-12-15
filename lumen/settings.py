@@ -1,4 +1,4 @@
-"""Persistent settings stored as one JSON file under ~/.config/samovar-lite."""
+"""Persistent settings stored as one JSON file under ~/.config/lumen."""
 
 from __future__ import annotations
 
@@ -6,10 +6,13 @@ import json
 import os
 import tempfile
 
-CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "samovar-lite")
+CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "lumen")
 CONFIG_FILE = os.path.join(CONFIG_DIR, "settings.json")
-# Settings written before the project was renamed; read once if the new file does not exist yet.
-LEGACY_FILE = os.path.join(os.path.dirname(CONFIG_DIR), "fast-pot-player", "settings.json")
+# Settings written under earlier names; read once if the new file does not exist yet.
+LEGACY_FILES = (
+    os.path.join(os.path.dirname(CONFIG_DIR), "samovar-lite", "settings.json"),
+    os.path.join(os.path.dirname(CONFIG_DIR), "fast-pot-player", "settings.json"),
+)
 
 DEFAULTS = {
     "volume": 100,
@@ -51,6 +54,7 @@ DEFAULTS = {
     "eq": [0] * 10,
     "eq_enabled": False,
     "first_run": True,
+    "ui_language": "auto",  # auto | en | zh_CN
 }
 
 
@@ -59,8 +63,11 @@ class Settings:
         self.path = path
         self.data = dict(DEFAULTS)
         source = path
-        if path == CONFIG_FILE and not os.path.exists(path) and os.path.exists(LEGACY_FILE):
-            source = LEGACY_FILE
+        if path == CONFIG_FILE and not os.path.exists(path):
+            for legacy in LEGACY_FILES:
+                if os.path.exists(legacy):
+                    source = legacy
+                    break
         try:
             with open(source, encoding="utf-8") as fh:
                 loaded = json.load(fh)

@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import re
 
+from .i18n import tr
+
 VIDEO_EXT = {
     ".mkv",
     ".mp4",
@@ -60,8 +62,15 @@ SUB_EXT = {".srt", ".ass", ".ssa", ".sub", ".vtt", ".smi", ".idx", ".sup", ".txt
 PLAYLIST_EXT = {".m3u", ".m3u8", ".pls", ".cue"}
 MEDIA_EXT = VIDEO_EXT | AUDIO_EXT
 
-MEDIA_FILTER = "Media files (" + " ".join("*" + e for e in sorted(MEDIA_EXT | PLAYLIST_EXT)) + ");;All files (*)"
-SUB_FILTER = "Subtitles (" + " ".join("*" + e for e in sorted(SUB_EXT)) + ");;All files (*)"
+
+def media_filter() -> str:
+    files = " ".join("*" + e for e in sorted(MEDIA_EXT | PLAYLIST_EXT))
+    return "%s (%s);;%s (*)" % (tr("Media files"), files, tr("All files"))
+
+
+def sub_filter() -> str:
+    files = " ".join("*" + e for e in sorted(SUB_EXT))
+    return "%s (%s);;%s (*)" % (tr("Subtitles"), files, tr("All files"))
 
 
 def ext(path: str) -> str:

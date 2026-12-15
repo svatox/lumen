@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import skin
+from .i18n import tn, tr
 from .util import fmt_time, is_url, natural_key, title_of
 from .widgets import IconButton
 
@@ -133,6 +134,9 @@ class _List(QListWidget):
         self.panel.changed.emit()
 
 
+_REPEAT_TIPS = {"off": "Repeat: off", "one": "Repeat: current file", "all": "Repeat: playlist"}
+
+
 class TextButton(QWidget):
     clicked = Signal()
 
@@ -143,6 +147,13 @@ class TextButton(QWidget):
         self._font = skin.font(12)
         self.setFixedSize(QFontMetrics(self._font).horizontalAdvance(text) + 20, FOOTER_H - 1)
         self.setFocusPolicy(Qt.NoFocus)
+
+    def set_text(self, text: str):
+        if text == self.text:
+            return
+        self.text = text
+        self.setFixedSize(QFontMetrics(self._font).horizontalAdvance(text) + 20, FOOTER_H - 1)
+        self.update()
 
     def enterEvent(self, event):
         self._hover = True
@@ -212,12 +223,26 @@ class PlaylistPanel(QWidget):
         self._prober = _DurationProber(self._durationReady.emit)
         if self._prober.ffprobe:
             self._prober.start()
+        self.retranslate()
+
+    def retranslate(self):
+        self.close_btn.setToolTip(tr("Close playlist (F6)"))
+        self.add_btn.set_text(tr("Add"))
+        self.del_btn.set_text(tr("Del"))
+        self.sort_btn.set_text(tr("Sort"))
+        self.repeat_btn.setToolTip(tr(_REPEAT_TIPS[self.repeat_mode]))
+        self.shuffle_btn.setToolTip(tr("Shuffle"))
+        self._layout_buttons()
+        self.update()
 
     # -- layout / paint --------------------------------------------------------------------------
     def resizeEvent(self, event):
+        self.view.setGeometry(0, HEADER_H + 1, self.width(), max(0, self.height() - HEADER_H - 1 - FOOTER_H))
+        self._layout_buttons()
+
+    def _layout_buttons(self):
         w, h = self.width(), self.height()
         self.close_btn.move(w - 26, 0)
-        self.view.setGeometry(0, HEADER_H + 1, w, max(0, h - HEADER_H - 1 - FOOTER_H))
         y = h - FOOTER_H + 1
         x = 0
         for btn in (self.add_btn, self.del_btn, self.sort_btn):
@@ -234,7 +259,7 @@ class PlaylistPanel(QWidget):
         p.fillRect(0, h - FOOTER_H, w, 1, skin.LINE)
         p.setFont(skin.font(12))
         fm = p.fontMetrics()
-        label = "Playlist"
+        label = tr("Playlist")
         label_w = fm.horizontalAdvance(label) + 24
         p.fillRect(0, 0, label_w, HEADER_H, skin.PANEL)
         p.fillRect(0, HEADER_H - 2, label_w, 2, skin.ACCENT)
@@ -244,7 +269,7 @@ class PlaylistPanel(QWidget):
         count = self.view.count()
         if count:
             total = sum(self.view.item(i).data(DURATION_ROLE) or 0 for i in range(count))
-            info = "%d item%s" % (count, "" if count == 1 else "s")
+            info = tn("%d item", "%d items", count)
             if total:
                 info += "  ·  " + fmt_time(total)
             p.setPen(skin.TEXT_DIM)
@@ -367,9 +392,7 @@ class PlaylistPanel(QWidget):
     def set_modes(self, repeat: str, shuffle: bool):
         self.repeat_mode = repeat
         self.repeat_btn.set_checked(repeat != "off")
-        self.repeat_btn.setToolTip(
-            {"off": "Repeat: off", "one": "Repeat: current file", "all": "Repeat: playlist"}[repeat]
-        )
+        self.repeat_btn.setToolTip(tr(_REPEAT_TIPS[repeat]))
         self.shuffle_btn.set_checked(shuffle)
 
     def _refresh(self):
@@ -380,28 +403,28 @@ class PlaylistPanel(QWidget):
     # -- menus -----------------------------------------------------------------------------------
     def _add_menu(self):
         menu = QMenu(self)
-        menu.addAction("Add Files...", self.addFilesRequested.emit)
-        menu.addAction("Add Folder...", self.addFolderRequested.emit)
-        menu.addAction("Add URL...", self.addUrlRequested.emit)
+        menu.addAction(tr("Add Files..."), self.addFilesRequested.emit)
+        menu.addAction(tr("Add Folder..."), self.addFolderRequested.emit)
+        menu.addAction(tr("Add URL..."), self.addUrlRequested.emit)
         self._exec_above(menu, self.add_btn)
 
     def _del_menu(self):
         menu = QMenu(self)
-        menu.addAction("Remove Selected\tDel", self.remove_selected)
-        menu.addAction("Remove Missing Files", self._remove_missing)
-        menu.addAction("Remove Duplicates", self._remove_duplicates)
+        menu.addAction(tr("Remove Selected\tDel"), self.remove_selected)
+        menu.addAction(tr("Remove Missing Files"), self._remove_missing)
+        menu.addAction(tr("Remove Duplicates"), self._remove_duplicates)
         menu.addSeparator()
-        menu.addAction("Clear Playlist", self.clear)
+        menu.addAction(tr("Clear Playlist"), self.clear)
         self._exec_above(menu, self.del_btn)
 
     def _sort_menu(self):
         menu = QMenu(self)
-        menu.addAction("By Name", lambda: self.sort_by("name"))
-        menu.addAction("By Path", lambda: self.sort_by("path"))
-        menu.addAction("By Duration", lambda: self.sort_by("duration"))
+        menu.addAction(tr("By Name"), lambda: self.sort_by("name"))
+        menu.addAction(tr("By Path"), lambda: self.sort_by("path"))
+        menu.addAction(tr("By Duration"), lambda: self.sort_by("duration"))
         menu.addSeparator()
-        menu.addAction("Reverse", lambda: self.sort_by("reverse"))
-        menu.addAction("Randomize", lambda: self.sort_by("random"))
+        menu.addAction(tr("Reverse"), lambda: self.sort_by("reverse"))
+        menu.addAction(tr("Randomize"), lambda: self.sort_by("random"))
         self._exec_above(menu, self.sort_btn)
 
     def _exec_above(self, menu: QMenu, widget: QWidget):
@@ -435,29 +458,29 @@ class PlaylistPanel(QWidget):
     def _context_menu(self, pos):
         row = self.view.row(self.view.itemAt(pos)) if self.view.itemAt(pos) else -1
         menu = QMenu(self)
-        act = menu.addAction("Play\tEnter", lambda: self.playRequested.emit(row))
+        act = menu.addAction(tr("Play\tEnter"), lambda: self.playRequested.emit(row))
         act.setEnabled(row >= 0)
         menu.addSeparator()
-        menu.addAction("Add Files...", self.addFilesRequested.emit)
-        menu.addAction("Add Folder...", self.addFolderRequested.emit)
-        menu.addAction("Add URL...", self.addUrlRequested.emit)
+        menu.addAction(tr("Add Files..."), self.addFilesRequested.emit)
+        menu.addAction(tr("Add Folder..."), self.addFolderRequested.emit)
+        menu.addAction(tr("Add URL..."), self.addUrlRequested.emit)
         menu.addSeparator()
-        act = menu.addAction("Remove\tDel", self.remove_selected)
+        act = menu.addAction(tr("Remove\tDel"), self.remove_selected)
         act.setEnabled(bool(self.view.selectedItems()))
-        menu.addAction("Remove Missing Files", self._remove_missing)
-        menu.addAction("Remove Duplicates", self._remove_duplicates)
-        menu.addAction("Clear Playlist", self.clear)
+        menu.addAction(tr("Remove Missing Files"), self._remove_missing)
+        menu.addAction(tr("Remove Duplicates"), self._remove_duplicates)
+        menu.addAction(tr("Clear Playlist"), self.clear)
         menu.addSeparator()
-        sort = menu.addMenu("Sort By")
-        sort.addAction("Name", lambda: self.sort_by("name"))
-        sort.addAction("Path", lambda: self.sort_by("path"))
-        sort.addAction("Duration", lambda: self.sort_by("duration"))
+        sort = menu.addMenu(tr("Sort By"))
+        sort.addAction(tr("Name"), lambda: self.sort_by("name"))
+        sort.addAction(tr("Path"), lambda: self.sort_by("path"))
+        sort.addAction(tr("Duration"), lambda: self.sort_by("duration"))
         sort.addSeparator()
-        sort.addAction("Reverse Order", lambda: self.sort_by("reverse"))
+        sort.addAction(tr("Reverse Order"), lambda: self.sort_by("reverse"))
         menu.addSeparator()
-        act = menu.addAction("Copy Path", lambda: self._copy_path(row))
+        act = menu.addAction(tr("Copy Path"), lambda: self._copy_path(row))
         act.setEnabled(row >= 0)
-        act = menu.addAction("Show in File Manager", lambda: self._show_in_folder(row))
+        act = menu.addAction(tr("Show in File Manager"), lambda: self._show_in_folder(row))
         act.setEnabled(row >= 0 and not is_url(self.path(row) or ""))
         menu.exec(self.view.viewport().mapToGlobal(pos))
 

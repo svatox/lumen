@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import skin
+from .i18n import LANGUAGES, language_label, tr
 from .menus import ENCODINGS
 from .util import fmt_time, is_url, parse_time
 
@@ -46,15 +47,15 @@ EQ_PRESETS = {
 class GoToDialog(QDialog):
     def __init__(self, parent, position: float, duration: float):
         super().__init__(parent)
-        self.setWindowTitle("Go to Time")
+        self.setWindowTitle(tr("Go to Time"))
         self.duration = duration
         self.value = None
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Time (HH:MM:SS, MM:SS, seconds or NN%):"))
+        layout.addWidget(QLabel(tr("Time (HH:MM:SS, MM:SS, seconds or NN%):")))
         self.edit = QLineEdit(fmt_time(position))
         self.edit.selectAll()
         layout.addWidget(self.edit)
-        hint = QLabel("Current: %s / %s" % (fmt_time(position), fmt_time(duration)))
+        hint = QLabel(tr("Current: %s / %s") % (fmt_time(position), fmt_time(duration)))
         hint.setStyleSheet("color: #8c8c8c;")
         layout.addWidget(hint)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -75,11 +76,11 @@ class GoToDialog(QDialog):
 class UrlDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
-        self.setWindowTitle("Open URL")
+        self.setWindowTitle(tr("Open URL"))
         self.url = None
         self.append = False
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Address:"))
+        layout.addWidget(QLabel(tr("Address:")))
         self.edit = QLineEdit()
         clip = QGuiApplication.clipboard().text().strip()
         if is_url(clip) and "\n" not in clip:
@@ -89,12 +90,12 @@ class UrlDialog(QDialog):
         row = QHBoxLayout()
         row.addStretch(1)
         for label, append in (("Open", False), ("Add to Playlist", True)):
-            button = QPushButton(label)
+            button = QPushButton(tr(label))
             button.clicked.connect(lambda _=False, append=append: self._accept(append))
             if not append:
                 button.setDefault(True)
             row.addWidget(button)
-        cancel = QPushButton("Cancel")
+        cancel = QPushButton(tr("Cancel"))
         cancel.clicked.connect(self.reject)
         row.addWidget(cancel)
         layout.addLayout(row)
@@ -122,16 +123,16 @@ class ControlPanel(QDialog):
     def __init__(self, player):
         super().__init__(player)
         self.p = player
-        self.setWindowTitle("Control Panel")
+        self.setWindowTitle(tr("Control Panel"))
         self._loading = False
         self.tabs = QTabWidget()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.addWidget(self.tabs)
-        self.tabs.addTab(self._audio_tab(), "Audio")
-        self.tabs.addTab(self._video_tab(), "Video")
-        self.tabs.addTab(self._subtitle_tab(), "Subtitles")
-        self.tabs.addTab(self._playback_tab(), "Playback")
+        self.tabs.addTab(self._audio_tab(), tr("Audio"))
+        self.tabs.addTab(self._video_tab(), tr("Video"))
+        self.tabs.addTab(self._subtitle_tab(), tr("Subtitles"))
+        self.tabs.addTab(self._playback_tab(), tr("Playback"))
         self._timer = QTimer(self)
         self._timer.setInterval(400)
         self._timer.timeout.connect(self.refresh)
@@ -139,7 +140,7 @@ class ControlPanel(QDialog):
 
     def select_tab(self, name: str):
         for i in range(self.tabs.count()):
-            if self.tabs.tabText(i) == name:
+            if self.tabs.tabText(i) == tr(name):
                 self.tabs.setCurrentIndex(i)
 
     def showEvent(self, event):
@@ -154,10 +155,12 @@ class ControlPanel(QDialog):
         page = QWidget()
         outer = QVBoxLayout(page)
         top = QHBoxLayout()
-        self.eq_enable = QCheckBox("Enable equalizer")
+        self.eq_enable = QCheckBox(tr("Enable equalizer"))
         self.eq_enable.toggled.connect(self._eq_changed)
         self.eq_preset = QComboBox()
-        self.eq_preset.addItems(["Preset..."] + list(EQ_PRESETS))
+        self.eq_preset.addItem(tr("Preset..."), None)
+        for preset in EQ_PRESETS:
+            self.eq_preset.addItem(tr(preset), preset)
         self.eq_preset.activated.connect(self._eq_preset)
         top.addWidget(self.eq_enable)
         top.addStretch(1)
@@ -177,11 +180,11 @@ class ControlPanel(QDialog):
             self.eq_sliders.append(slider)
         outer.addLayout(grid)
         bottom = QHBoxLayout()
-        self.normalize = QCheckBox("Normalize volume")
+        self.normalize = QCheckBox(tr("Normalize volume"))
         self.normalize.toggled.connect(lambda on: None if self._loading else self.p.set_normalize(on))
         bottom.addWidget(self.normalize)
         bottom.addStretch(1)
-        bottom.addWidget(QLabel("Audio sync (sec):"))
+        bottom.addWidget(QLabel(tr("Audio sync (sec):")))
         self.audio_delay = QDoubleSpinBox()
         self.audio_delay.setRange(-60, 60)
         self.audio_delay.setSingleStep(0.05)
@@ -210,9 +213,9 @@ class ControlPanel(QDialog):
             row = QHBoxLayout()
             row.addWidget(slider)
             row.addWidget(value)
-            form.addRow(label, row)
+            form.addRow(tr(label), row)
             self.image_sliders[prop] = (slider, value)
-        reset = QPushButton("Reset")
+        reset = QPushButton(tr("Reset"))
         reset.clicked.connect(self.p.image_reset)
         form.addRow("", reset)
         return page
@@ -225,17 +228,17 @@ class ControlPanel(QDialog):
         self.sub_delay.setSingleStep(0.5)
         self.sub_delay.setDecimals(1)
         self.sub_delay.valueChanged.connect(lambda v: self._set("sub-delay", v))
-        form.addRow("Subtitle sync (sec)", self.sub_delay)
+        form.addRow(tr("Subtitle sync (sec)"), self.sub_delay)
         self.sub_scale = _slider(30, 300)
         self.sub_scale.valueChanged.connect(lambda v: self._set("sub-scale", v / 100.0))
-        form.addRow("Size", self.sub_scale)
+        form.addRow(tr("Size"), self.sub_scale)
         self.sub_pos = _slider(0, 150)
         self.sub_pos.valueChanged.connect(lambda v: self._set("sub-pos", v))
-        form.addRow("Vertical position", self.sub_pos)
-        self.sub_visible = QCheckBox("Show subtitles")
+        form.addRow(tr("Vertical position"), self.sub_pos)
+        self.sub_visible = QCheckBox(tr("Show subtitles"))
         self.sub_visible.toggled.connect(lambda on: self._set("sub-visibility", on))
         form.addRow("", self.sub_visible)
-        reset = QPushButton("Reset")
+        reset = QPushButton(tr("Reset"))
         reset.clicked.connect(self.p.sub_reset)
         form.addRow("", reset)
         return page
@@ -250,8 +253,8 @@ class ControlPanel(QDialog):
         row = QHBoxLayout()
         row.addWidget(self.speed)
         row.addWidget(self.speed_label)
-        form.addRow("Speed", row)
-        normal = QPushButton("Normal Speed")
+        form.addRow(tr("Speed"), row)
+        normal = QPushButton(tr("Normal Speed"))
         normal.clicked.connect(lambda: self.p.set_speed(1.0))
         form.addRow("", normal)
         row = QHBoxLayout()
@@ -260,10 +263,10 @@ class ControlPanel(QDialog):
             ("Set B", lambda: self.p.ab_set("b")),
             ("Clear", self.p.ab_clear),
         ):
-            button = QPushButton(label)
+            button = QPushButton(tr(label))
             button.clicked.connect(lambda _=False, fn=fn: fn())
             row.addWidget(button)
-        form.addRow("A-B repeat", row)
+        form.addRow(tr("A-B repeat"), row)
         self.ab_label = QLabel("")
         form.addRow("", self.ab_label)
         return page
@@ -289,7 +292,7 @@ class ControlPanel(QDialog):
         self.p.apply_eq()
 
     def _eq_preset(self, index: int):
-        name = self.eq_preset.itemText(index)
+        name = self.eq_preset.itemData(index)
         if name not in EQ_PRESETS:
             return
         self._loading = True
@@ -329,7 +332,7 @@ class ControlPanel(QDialog):
                 self.speed_label.setText("%.2fx" % speed)
             a, b = self.p.state.get("ab-loop-a"), self.p.state.get("ab-loop-b")
             self.ab_label.setText(
-                "A: %s    B: %s"
+                tr("A: %s    B: %s")
                 % (
                     fmt_time(a) if isinstance(a, (int, float)) else "--:--:--",
                     fmt_time(b) if isinstance(b, (int, float)) else "--:--:--",
@@ -344,7 +347,7 @@ class PreferencesDialog(QDialog):
         super().__init__(player)
         self.p = player
         s = player.settings
-        self.setWindowTitle("Preferences")
+        self.setWindowTitle(tr("Preferences"))
         self.tabs = QTabWidget()
         layout = QVBoxLayout(self)
         layout.addWidget(self.tabs)
@@ -352,29 +355,34 @@ class PreferencesDialog(QDialog):
         # General
         page = QWidget()
         form = QFormLayout(page)
-        self.autofit = QCheckBox("Resize the window to the video when a file opens")
+        self.language = QComboBox()
+        for value, _english, _chinese in LANGUAGES:
+            self.language.addItem(language_label(value), value)
+        self.language.setCurrentIndex(max(0, self.language.findData(s["ui_language"])))
+        form.addRow(tr("Interface language"), self.language)
+        self.autofit = QCheckBox(tr("Resize the window to the video when a file opens"))
         self.autofit.setChecked(bool(s["autofit"]))
         form.addRow(self.autofit)
         self.autofit_pct = QSpinBox()
         self.autofit_pct.setRange(30, 100)
         self.autofit_pct.setSuffix(" %")
         self.autofit_pct.setValue(int(s["autofit_max_pct"]))
-        form.addRow("Largest window size (of the screen)", self.autofit_pct)
-        self.resume = QCheckBox("Remember the playback position of each file")
+        form.addRow(tr("Largest window size (of the screen)"), self.autofit_pct)
+        self.resume = QCheckBox(tr("Remember the playback position of each file"))
         self.resume.setChecked(bool(s["resume"]))
         form.addRow(self.resume)
-        self.use_x11 = QCheckBox("Run through X11 (XWayland) - enables Always on Top (needs restart)")
+        self.use_x11 = QCheckBox(tr("Run through X11 (XWayland) - enables Always on Top (needs restart)"))
         self.use_x11.setChecked(bool(s["use_x11"]))
         form.addRow(self.use_x11)
         self.shot_dir = QLineEdit(s["screenshot_dir"])
-        self.shot_dir.setPlaceholderText("~/Pictures/Samovar Lite")
-        browse = QPushButton("Browse...")
+        self.shot_dir.setPlaceholderText("~/Pictures/Lumen")
+        browse = QPushButton(tr("Browse..."))
         browse.clicked.connect(self._browse_shots)
         row = QHBoxLayout()
         row.addWidget(self.shot_dir)
         row.addWidget(browse)
-        form.addRow("Screenshot folder", row)
-        self.tabs.addTab(page, "General")
+        form.addRow(tr("Screenshot folder"), row)
+        self.tabs.addTab(page, tr("General"))
 
         # Playback
         page = QWidget()
@@ -388,19 +396,19 @@ class PreferencesDialog(QDialog):
         ):
             spin = QSpinBox()
             spin.setRange(1, 3600)
-            spin.setSuffix(" sec")
+            spin.setSuffix(" " + tr("sec"))
             spin.setValue(int(s[key]))
-            form.addRow("Seek step: " + label, spin)
+            form.addRow(tr("Seek step: %s") % tr(label), spin)
             self.seeks[key] = spin
         self.volume_step = QSpinBox()
         self.volume_step.setRange(1, 20)
         self.volume_step.setSuffix(" %")
         self.volume_step.setValue(int(s["volume_step"]))
-        form.addRow("Volume step", self.volume_step)
-        self.hwdec = QCheckBox("Use hardware video decoding when available")
+        form.addRow(tr("Volume step"), self.volume_step)
+        self.hwdec = QCheckBox(tr("Use hardware video decoding when available"))
         self.hwdec.setChecked(bool(s["hwdec"]))
         form.addRow(self.hwdec)
-        self.tabs.addTab(page, "Playback")
+        self.tabs.addTab(page, tr("Playback"))
 
         # Subtitles
         page = QWidget()
@@ -408,24 +416,24 @@ class PreferencesDialog(QDialog):
         self.sub_font = QFontComboBox()
         if s["sub_font"]:
             self.sub_font.setCurrentFont(QFont(s["sub_font"]))
-        self.sub_font_default = QCheckBox("Use the default font")
+        self.sub_font_default = QCheckBox(tr("Use the default font"))
         self.sub_font_default.setChecked(not s["sub_font"])
         self.sub_font.setEnabled(bool(s["sub_font"]))
         self.sub_font_default.toggled.connect(lambda on: self.sub_font.setEnabled(not on))
-        form.addRow("Font", self.sub_font)
+        form.addRow(tr("Font"), self.sub_font)
         form.addRow("", self.sub_font_default)
         self.sub_size = QSpinBox()
         self.sub_size.setRange(10, 150)
         self.sub_size.setValue(int(s["sub_size"]))
-        form.addRow("Size", self.sub_size)
-        self.sub_bold = QCheckBox("Bold")
+        form.addRow(tr("Size"), self.sub_size)
+        self.sub_bold = QCheckBox(tr("Bold"))
         self.sub_bold.setChecked(bool(s["sub_bold"]))
         form.addRow("", self.sub_bold)
         self.sub_codepage = QComboBox()
         for label, codepage in ENCODINGS:
-            self.sub_codepage.addItem(label, codepage)
+            self.sub_codepage.addItem(tr(label), codepage)
         self.sub_codepage.setCurrentIndex(max(0, self.sub_codepage.findData(s["sub_codepage"])))
-        form.addRow("Text encoding for non-Unicode files", self.sub_codepage)
+        form.addRow(tr("Text encoding for non-Unicode files"), self.sub_codepage)
         self.sub_auto = QComboBox()
         for label, mode in (
             ("Same name as the video", "exact"),
@@ -433,21 +441,21 @@ class PreferencesDialog(QDialog):
             ("Every subtitle in the folder", "all"),
             ("Do not load automatically", "no"),
         ):
-            self.sub_auto.addItem(label, mode)
+            self.sub_auto.addItem(tr(label), mode)
         self.sub_auto.setCurrentIndex(max(0, self.sub_auto.findData(s["sub_auto"])))
-        form.addRow("Load subtitles automatically", self.sub_auto)
+        form.addRow(tr("Load subtitles automatically"), self.sub_auto)
         self.sub_lang = QLineEdit(s["preferred_sub_lang"])
-        self.sub_lang.setPlaceholderText("e.g. fa,per,en")
-        form.addRow("Preferred subtitle languages", self.sub_lang)
-        self.tabs.addTab(page, "Subtitles")
+        self.sub_lang.setPlaceholderText(tr("e.g. fa,per,en"))
+        form.addRow(tr("Preferred subtitle languages"), self.sub_lang)
+        self.tabs.addTab(page, tr("Subtitles"))
 
         # Audio
         page = QWidget()
         form = QFormLayout(page)
         self.audio_lang = QLineEdit(s["preferred_audio_lang"])
-        self.audio_lang.setPlaceholderText("e.g. en,fa")
-        form.addRow("Preferred audio languages", self.audio_lang)
-        self.tabs.addTab(page, "Audio")
+        self.audio_lang.setPlaceholderText(tr("e.g. en,fa"))
+        form.addRow(tr("Preferred audio languages"), self.audio_lang)
+        self.tabs.addTab(page, tr("Audio"))
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel | QDialogButtonBox.Apply)
         buttons.accepted.connect(self._ok)
@@ -458,11 +466,11 @@ class PreferencesDialog(QDialog):
 
     def select_tab(self, name: str):
         for i in range(self.tabs.count()):
-            if self.tabs.tabText(i) == name:
+            if self.tabs.tabText(i) == tr(name):
                 self.tabs.setCurrentIndex(i)
 
     def _browse_shots(self):
-        folder = QFileDialog.getExistingDirectory(self, "Screenshot folder", self.shot_dir.text())
+        folder = QFileDialog.getExistingDirectory(self, tr("Screenshot folder"), self.shot_dir.text())
         if folder:
             self.shot_dir.setText(folder)
 
@@ -486,6 +494,9 @@ class PreferencesDialog(QDialog):
         hwdec_changed = bool(s["hwdec"]) != self.hwdec.isChecked()
         s["hwdec"] = self.hwdec.isChecked()
         self.p.apply_settings(hwdec_changed)
+        preference = self.language.currentData()
+        s["ui_language"] = preference
+        self.p.apply_language(preference)
         s.save()
 
     def _ok(self):
@@ -504,9 +515,9 @@ class TextDialog(QDialog):
             self.view.setFont(skin.mono_font(12))
         layout.addWidget(self.view)
         row = QHBoxLayout()
-        copy = QPushButton("Copy All")
+        copy = QPushButton(tr("Copy All"))
         copy.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.view.toPlainText()))
-        close = QPushButton("Close")
+        close = QPushButton(tr("Close"))
         close.setDefault(True)
         close.clicked.connect(self.accept)
         row.addWidget(copy)

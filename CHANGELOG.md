@@ -1,10 +1,41 @@
 # Changelog
 
-All notable changes to Samovar Lite are recorded here. The format follows
+All notable changes to Lumen (formerly Samovar Lite) are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Added
+
+- English and Simplified Chinese interface. The language follows the system locale by default and
+  can be changed under Preferences > General > Interface language; the switch applies immediately,
+  including the playlists, dialogs, OSD messages and menus. Qt's own file dialogs and standard
+  buttons use Qt's bundled `qtbase_zh_CN` translation.
+- Unit tests that keep the Simplified Chinese catalog in sync with the UI strings, and smoke-test
+  checks for switching languages at runtime.
+
+### Changed
+
+- New application icon (green play tile), bundled as a 1024 px master plus 13 exact sizes
+  (16-512 px) instead of being drawn at run time, and installed into every hicolor size.
+- The custom title bar now shows the application mark before the "Lumen" menu label.
+- Bilingual READMEs: `README.md` is now Simplified Chinese (the default), with `README.en.md` for
+  English; both use fresh Lumen screenshots (`docs/images/screenshot-zh.png`,
+  `docs/images/screenshot-en.png`). The old Samovar Lite screenshot and animated demo were removed.
+- Renamed the application from Samovar Lite to **Lumen (流明)**: window title, title bar and idle
+  logo, About dialog, desktop entry (`lumen.desktop`), command (`lumen`), Python package and
+  distribution (`lumen`, `lumen-player`), configuration folder (`~/.config/lumen`, migrating
+  `~/.config/samovar-lite/settings.json` and the earlier `fast-pot-player` settings), icon theme
+  name (`lumen`) and D-Bus names. The installer removes the old command, menu entry and icons.
+  Upstream attribution is kept in the About dialog, README, LICENSE and the changelog below.
+
+### Fixed
+
+- Window, dock and Alt-Tab icon: a multi-size `QIcon` is now used, so the window's `_NET_WM_ICON` is
+  populated (a single 256 px pixmap left it empty).
+- The application-menu icon: `install.sh` now installs all icon sizes and refreshes the user icon
+  cache with `gtk-update-icon-cache`, so `lumen` resolves in the icon theme immediately.
 
 ## [1.0.0] - 2026-10-09
 

@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
 from . import skin
+from .i18n import tr
 from .util import fmt_time
 
 
@@ -94,16 +95,31 @@ class MenuButton(QWidget):
 
     clicked = Signal()
 
-    def __init__(self, text: str = "Samovar Lite", parent=None):
+    ICON_PX = 18
+    ICON_X = 8
+    ICON_GAP = 6
+    TEXT_X = ICON_X + ICON_PX + ICON_GAP
+
+    def __init__(self, text: str | None = None, parent=None):
         super().__init__(parent)
-        self.text = text
+        self.text = ""
         self._hover = False
         self._font = skin.font(12)
-        # Text starts 11 px in; the chevron sits 11 px after it and 14 px before the right edge.
-        self._chevron_x = 11 + QFontMetrics(self._font).horizontalAdvance(text) + 11
-        self.setFixedSize(max(skin.MENU_BTN_W, self._chevron_x + 14), skin.TITLE_H)
+        # Draw a 2x icon so the mark stays crisp on HiDPI screens.
+        self._icon = skin.app_icon_pixmap(self.ICON_PX * 2)
         self.setFocusPolicy(Qt.NoFocus)
         self.setMouseTracking(True)
+        self.set_text(text if text is not None else tr("Lumen"))
+
+    def set_text(self, text: str):
+        self.text = text
+        # The icon sits 8 px in, then the text, then the chevron 11 px after it and 14 px before the edge.
+        self._chevron_x = self.TEXT_X + QFontMetrics(self._font).horizontalAdvance(text) + 11
+        self.setFixedSize(max(skin.MENU_BTN_W, self._chevron_x + 14), skin.TITLE_H)
+        self.update()
+
+    def retranslate(self):
+        self.set_text(tr("Lumen"))
 
     def enterEvent(self, event):
         self._hover = True
@@ -124,9 +140,15 @@ class MenuButton(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.fillRect(self.rect(), skin.BG_HOVER if self._hover else skin.BG)
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        p.drawPixmap(
+            QRectF(self.ICON_X, (self.height() - self.ICON_PX) / 2, self.ICON_PX, self.ICON_PX),
+            self._icon,
+            QRectF(self._icon.rect()),
+        )
         p.setFont(self._font)
         p.setPen(skin.TEXT_BRIGHT if self._hover else skin.TEXT)
-        p.drawText(QPointF(11, 19), self.text)
+        p.drawText(QPointF(self.TEXT_X, 19), self.text)
         skin.draw_icon(p, "chevron", self.width() - 14, 13, skin.TEXT_BRIGHT)
 
 
@@ -160,6 +182,15 @@ class TitleBar(QWidget):
         self.fs_btn.clicked.connect(self.fullscreenClicked)
         self.close_btn.clicked.connect(self.closeClicked)
         self.buttons = [self.pin_btn, self.min_btn, self.max_btn, self.fs_btn, self.close_btn]
+        self.retranslate()
+
+    def retranslate(self):
+        self.menu_btn.retranslate()
+        self.pin_btn.setToolTip(tr("Always on top (Ctrl+T)"))
+        self.min_btn.setToolTip(tr("Minimize"))
+        self.max_btn.setToolTip(tr("Maximize"))
+        self.fs_btn.setToolTip(tr("Full screen (Enter)"))
+        self.close_btn.setToolTip(tr("Close (Alt+F4)"))
 
     def _title_button(self, icon, tip):
         btn = IconButton(icon, skin.TITLE_BTN_W, skin.TITLE_H, tip, color=skin.ICON_DIM, parent=self)
@@ -381,8 +412,11 @@ class VolumeBar(QWidget):
 
     def set_volume(self, volume):
         self.volume = max(0, min(100, int(round(volume or 0))))
-        self.setToolTip("Volume: %d%%" % self.volume)
+        self.setToolTip(tr("Volume: %d%%") % self.volume)
         self.update()
+
+    def retranslate(self):
+        self.setToolTip(tr("Volume: %d%%") % self.volume)
 
     def set_muted(self, muted):
         self.muted = bool(muted)
@@ -461,8 +495,11 @@ class TimeLabel(QWidget):
         self._text = ("00:00:00", " / 00:00:00")
         self.setFixedHeight(skin.CTRL_H)
         self.setFocusPolicy(Qt.NoFocus)
-        self.setToolTip("Click to switch between elapsed and remaining time")
+        self.setToolTip(tr("Click to switch between elapsed and remaining time"))
         self._fit()
+
+    def retranslate(self):
+        self.setToolTip(tr("Click to switch between elapsed and remaining time"))
 
     def _fit(self):
         fm = QFontMetrics(self._font)
@@ -568,6 +605,17 @@ class ControlBar(QWidget):
         for i, btn in enumerate(self.transport):
             btn.move(i * (skin.BTN_W + 1), 0)
         self.time.move(5 * (skin.BTN_W + 1) + 10, 0)
+        self.retranslate()
+
+    def retranslate(self):
+        self.play_btn.setToolTip(tr("Play/Pause (Space)"))
+        self.stop_btn.setToolTip(tr("Stop (F4)"))
+        self.prev_btn.setToolTip(tr("Previous (PgUp)"))
+        self.next_btn.setToolTip(tr("Next (PgDn)"))
+        self.open_btn.setToolTip(tr("Open file (F3)"))
+        self.gear_btn.setToolTip(tr("Control panel (F7)"))
+        self.list_btn.setToolTip(tr("Playlist (F6)"))
+        self.time.retranslate()
 
     def resizeEvent(self, event):
         self.relayout()
@@ -724,7 +772,7 @@ class Logo(QWidget):
         p.fillRect(self.rect(), skin.VIDEO_BG)
         w, h = self.width(), self.height()
         scale = max(0.35, min(1.0, w / 400.0, h / 150.0))
-        skin.draw_logo(p, w / 2, h / 2, scale)
+        skin.draw_logo(p, w / 2, h / 2, scale, tr("Lumen"))
         if self.audio_title:
             p.setFont(skin.font(13))
             p.setPen(skin.TEXT_DIM)

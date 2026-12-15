@@ -11,33 +11,34 @@ import tempfile
 import time
 
 from PySide6.QtCore import QEvent, QPoint, QStandardPaths, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QCursor, QDesktopServices, QGuiApplication, QIcon, QImage, QKeySequence, QPainter
+from PySide6.QtGui import QCursor, QDesktopServices, QGuiApplication, QImage, QKeySequence, QPainter
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QFileDialog, QWidget
 
-from . import __version__, skin
+from . import __version__, i18n, skin
 from .dialogs import EQ_FREQS, ControlPanel, GoToDialog, PreferencesDialog, TextDialog, UrlDialog
 from .engine import Engine, VideoWidget
-from .menus import LANGS, build_main_menu, build_track_menu, track_label
+from .i18n import tn, tr
+from .menus import ENCODINGS, LANGS, build_main_menu, build_track_menu, track_label
 from .playlist import PlaylistPanel
 from .settings import Settings
 from .util import (
-    MEDIA_FILTER,
     PLAYLIST_EXT,
-    SUB_FILTER,
     expand_paths,
     ext,
     fmt_time,
     human_size,
     is_sub,
     is_url,
+    media_filter,
     read_playlist_file,
     similar_files,
+    sub_filter,
     title_of,
 )
 from .widgets import ControlBar, Logo, Osd, SeekBar, SeekBubble, TitleBar, VolumeBar
 
-IPC_NAME = "samovar-lite-%d" % os.getuid()
+IPC_NAME = "lumen-%d" % os.getuid()
 MOD_MASK = (Qt.ShiftModifier | Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier | Qt.KeypadModifier).value
 KEYPAD = Qt.KeypadModifier.value
 SHIFT = Qt.ShiftModifier.value
@@ -101,6 +102,32 @@ def canonical_key(event) -> int:
     return key
 
 
+def about_text(engine) -> str:
+    """The About window's body text."""
+    return (
+        tr("Lumen")
+        + " %s\n\n"
+        + tr("A PotPlayer-style media player for Linux, built on libmpv and Qt.")
+        + "\n"
+        + tr("A renamed fork of Samovar Lite by Ali Milani.")
+        + "\n"
+        + tr("Free software under the GNU GPL, version 3 or later.")
+        + "\n"
+        + tr("Not affiliated with Kakao Corp. or PotPlayer.")
+        + "\n\n"
+        + "mpv:     %s\nffmpeg:  %s\nQt:      %s (%s)\n\n"
+        + tr("Right-click the video for the full menu.")
+        + "\n"
+        + tr("Settings: ~/.config/lumen/settings.json")
+    ) % (
+        __version__,
+        engine.get("mpv-version", "?"),
+        engine.get("ffmpeg-version", "?"),
+        __import__("PySide6").__version__,
+        QGuiApplication.platformName(),
+    )
+
+
 class Inhibitor:
     """Keeps the screen awake while a video plays (org.freedesktop.ScreenSaver over D-Bus).
 
@@ -122,14 +149,14 @@ class Inhibitor:
         try:
             if on:
                 self._serial += 1
-                self._name = "samovar-lite-inhibit-%d" % self._serial
+                self._name = "lumen-inhibit-%d" % self._serial
                 bus = QDBusConnection.connectToBus(QDBusConnection.SessionBus, self._name)
                 if not bus.isConnected():
                     return
                 iface = QDBusInterface(
                     "org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver", bus
                 )
-                iface.call("Inhibit", "Samovar Lite", "Playing video")
+                iface.call("Inhibit", "Lumen", "Playing video")
             else:
                 QDBusConnection.disconnectFromBus(self._name)
             self.active = on
@@ -247,7 +274,8 @@ class Player(QWidget):
         self.setWindowFlags(
             Qt.Window | Qt.FramelessWindowHint | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint
         )
-        self.setWindowTitle("Samovar Lite")
+        self.setWindowTitle(tr("Lumen"))
+        self.setWindowIcon(skin.app_icon())
         self.setMinimumSize(336, 250)
         self.setAcceptDrops(True)
         self.setFocusPolicy(Qt.StrongFocus)
@@ -628,13 +656,13 @@ class Player(QWidget):
             self._update_title()
             self._update_logo()
             if self._resumed_at:
-                self.osd("Resumed at %s  (Backspace: play from the beginning)" % fmt_time(self._resumed_at), 3000)
+                self.osd(tr("Resumed at %s  (Backspace: play from the beginning)") % fmt_time(self._resumed_at), 3000)
             elif path:
                 self.osd(title_of(path))
         elif name == "end-file" and data.get("reason") == "error":
             self._file_ready = False
             self._fail_count += 1
-            self.osd("Cannot open: %s" % title_of(self.current_path or ""), 3500, error=True)
+            self.osd(tr("Cannot open: %s") % title_of(self.current_path or ""), 3500, error=True)
             if self._fail_count < 3 and self.playlist.count() > 1:
                 row = self.playlist.step(1, "off", False)
                 if row >= 0:
@@ -732,7 +760,7 @@ class Player(QWidget):
 
     def _update_buffering(self):
         if self.state.get("paused-for-cache") and self.has_file():
-            self.video_area.osd.set_center("Buffering %d%%" % int(self.state.get("cache-buffering-state") or 0))
+            self.video_area.osd.set_center(tr("Buffering %d%%") % int(self.state.get("cache-buffering-state") or 0))
         else:
             self.video_area.osd.set_center("")
 
@@ -776,7 +804,7 @@ class Player(QWidget):
     def _update_title(self):
         if not self.has_file() or not self.current_path:
             self.title.set_title("")
-            self.setWindowTitle("Samovar Lite")
+            self.setWindowTitle(tr("Lumen"))
             return
         path = self.current_path
         name = (self.state.get("media-title") or path) if is_url(path) else title_of(path)
@@ -785,13 +813,34 @@ class Player(QWidget):
         row = self.playlist.current_row()
         prefix = "[%d/%d] " % (row + 1, count) if count > 1 and row >= 0 else ""
         self.title.set_title(prefix + name)
-        self.setWindowTitle(name + " - Samovar Lite")
+        self.setWindowTitle(name + " - " + tr("Lumen"))
 
     # ============================================================================================
     # helpers
     # ============================================================================================
     def osd(self, text: str, ms: int = 1800, error: bool = False):
         self.video_area.osd.show_message(text, ms, skin.DANGER if error else None)
+
+    def apply_language(self, preference: str):
+        """Switch the interface language now, without restarting the player."""
+        self.settings["ui_language"] = preference
+        i18n.set_language(preference)
+        self.retranslate()
+
+    def retranslate(self):
+        for widget in (self.title, self.volume, self.ctrl, self.playlist):
+            widget.retranslate()
+        if self._panel is not None:
+            # Rebuild the control panel on next open so its own labels follow the new language.
+            self._panel.close()
+            self._panel = None
+        QGuiApplication.setApplicationDisplayName(tr("Lumen"))
+        self._update_title()
+        self._update_logo()
+        self.video_area.logo.update()
+        if self.info_visible:
+            self._update_info()
+        self.update()
 
     def tracks(self) -> list:
         return self.state.get("track-list") or []
@@ -851,9 +900,9 @@ class Player(QWidget):
             if subs and self.has_file():
                 self.add_subtitles(subs)
             elif subs:
-                self.osd("Open a video first, then add the subtitle", 3000, error=True)
+                self.osd(tr("Open a video first, then add the subtitle"), 3000, error=True)
             else:
-                self.osd("No playable files found", 3000, error=True)
+                self.osd(tr("No playable files found"), 3000, error=True)
             return
         local = [p for p in media if not is_url(p)]
         if local:
@@ -864,7 +913,7 @@ class Player(QWidget):
                 self._pending_subs = subs
                 self.play_row(first)
             else:
-                self.osd("Added %d file%s to the playlist" % (len(media), "" if len(media) == 1 else "s"))
+                self.osd(tn("%d file added to the playlist", "%d files added to the playlist", len(media)))
             return
         if len(paths) == 1 and len(media) == 1 and os.path.isfile(media[0]):
             group = similar_files(media[0])
@@ -901,7 +950,7 @@ class Player(QWidget):
             self.engine.cmd("sub-add", path, "select")
         self.engine.set("sub-visibility", True)
         self.settings["last_sub_dir"] = os.path.dirname(paths[-1])
-        self.osd("Subtitle: %s" % title_of(paths[-1]), 2500)
+        self.osd(tr("Subtitle: %s") % title_of(paths[-1]), 2500)
 
     def stop(self, remember: bool = True):
         if remember:
@@ -921,7 +970,7 @@ class Player(QWidget):
             return
         row = self.playlist.step(direction, self.settings["repeat"], self.settings["shuffle"])
         if row < 0:
-            self.osd("Last file" if direction > 0 else "First file")
+            self.osd(tr("Last file") if direction > 0 else tr("First file"))
             return
         self.play_row(row)
 
@@ -945,7 +994,7 @@ class Player(QWidget):
             return
         paused = not bool(self.engine.get("pause", False))
         self.engine.set("pause", paused)
-        self.osd("Pause" if paused else "Play")
+        self.osd(tr("Pause") if paused else tr("Play"))
 
     def _seek_osd(self, target: float):
         dur = self._duration()
@@ -994,12 +1043,12 @@ class Player(QWidget):
         if not self.has_file():
             return
         self.engine.cmd("frame-step" if direction > 0 else "frame-back-step")
-        self.osd("Next frame" if direction > 0 else "Previous frame", 900)
+        self.osd(tr("Next frame") if direction > 0 else tr("Previous frame"), 900)
 
     def set_speed(self, value: float):
         value = max(0.2, min(12.0, round(value, 2)))
         self.engine.set("speed", value)
-        self.osd("Speed: %.1fx" % value)
+        self.osd(tr("Speed: %.1fx") % value)
 
     def change_speed(self, delta: float):
         self.set_speed(float(self.engine.get("speed", 1.0) or 1.0) + delta)
@@ -1016,19 +1065,19 @@ class Player(QWidget):
             return
         pos = self._position()
         self.engine.set("ab-loop-" + which, pos)
-        self.osd("A-B repeat: %s point %s" % ("start" if which == "a" else "end", fmt_time(pos)))
+        self.osd(tr("A-B repeat: %s point %s") % (tr("start") if which == "a" else tr("end"), fmt_time(pos)))
 
     def ab_clear(self):
         self.engine.set("ab-loop-a", "no")
         self.engine.set("ab-loop-b", "no")
-        self.osd("A-B repeat: off")
+        self.osd(tr("A-B repeat: off"))
 
     def chapter_step(self, direction: int):
         if not (self.state.get("chapter-list") and self.has_file()):
-            self.osd("No chapters")
+            self.osd(tr("No chapters"))
             return
         self.engine.cmd("add", "chapter", direction)
-        self.osd("Next chapter" if direction > 0 else "Previous chapter")
+        self.osd(tr("Next chapter") if direction > 0 else tr("Previous chapter"))
 
     def set_chapter(self, index: int):
         self.engine.set("chapter", index)
@@ -1036,7 +1085,7 @@ class Player(QWidget):
     def set_repeat(self, mode: str):
         self.settings["repeat"] = mode
         self.playlist.set_modes(mode, self.settings["shuffle"])
-        self.osd({"off": "Repeat: off", "one": "Repeat: current file", "all": "Repeat: playlist"}[mode])
+        self.osd(tr({"off": "Repeat: off", "one": "Repeat: current file", "all": "Repeat: playlist"}[mode]))
 
     def cycle_repeat(self):
         order = ["off", "one", "all"]
@@ -1045,37 +1094,37 @@ class Player(QWidget):
     def toggle_shuffle(self):
         self.settings["shuffle"] = not self.settings["shuffle"]
         self.playlist.set_modes(self.settings["repeat"], self.settings["shuffle"])
-        self.osd("Shuffle: %s" % ("on" if self.settings["shuffle"] else "off"))
+        self.osd(tr("Shuffle: %s") % (tr("on") if self.settings["shuffle"] else tr("off")))
 
     def toggle_resume(self):
         self.settings["resume"] = not self.settings["resume"]
-        self.osd("Remember playback position: %s" % ("on" if self.settings["resume"] else "off"))
+        self.osd(tr("Remember playback position: %s") % (tr("on") if self.settings["resume"] else tr("off")))
 
     # -- subtitles -------------------------------------------------------------------------------
     def toggle_sub_visibility(self):
         visible = not bool(self.engine.get("sub-visibility", True))
         self.engine.set("sub-visibility", visible)
         self.settings["sub_visible"] = visible
-        self.osd("Subtitles: %s" % ("show" if visible else "hide"))
+        self.osd(tr("Subtitles: %s") % (tr("show") if visible else tr("hide")))
 
     def set_track(self, kind: str, track_id):
         prop = {"sub": "sid", "audio": "aid", "video": "vid"}[kind]
         self.engine.set(prop, track_id)
-        label = {"sub": "Subtitle", "audio": "Audio", "video": "Video"}[kind]
+        label = tr({"sub": "Subtitle", "audio": "Audio", "video": "Video"}[kind])
         if track_id == "no":
-            self.osd("%s: off" % label)
+            self.osd(tr("%s: off") % label)
             return
         if kind == "sub":
             self.engine.set("sub-visibility", True)
         track = next((t for t in self.tracks() if t.get("type") == kind and t.get("id") == track_id), None)
-        self.osd("%s: %s" % (label, track_label(track).replace("&&", "&") if track else track_id), 2200)
+        self.osd(tr("%s: %s") % (label, track_label(track).replace("&&", "&") if track else track_id), 2200)
 
     def cycle_track(self, kind: str):
         if not self.has_file():
             return
         ids = [t.get("id") for t in self.tracks() if t.get("type") == kind]
         if not ids:
-            self.osd("No %s tracks" % ("subtitle" if kind == "sub" else kind))
+            self.osd(tr("No %s tracks") % tr("subtitle" if kind == "sub" else kind))
             return
         choices = ids + (["no"] if kind == "sub" else [])
         current = next((t.get("id") for t in self.tracks() if t.get("type") == kind and t.get("selected")), "no")
@@ -1088,21 +1137,21 @@ class Player(QWidget):
     def sub_delay(self, delta):
         value = 0.0 if delta is None else round(float(self.engine.get("sub-delay", 0) or 0) + delta, 3)
         self.engine.set("sub-delay", value)
-        self.osd("Subtitle sync: %+.1f sec" % value)
+        self.osd(tr("Subtitle sync: %+.1f sec") % value)
 
     def sub_scale(self, delta: float):
         value = self.engine.add("sub-scale", delta, 0.3, 3.0)
-        self.osd("Subtitle size: %d%%" % round(value * 100))
+        self.osd(tr("Subtitle size: %d%%") % round(value * 100))
 
     def sub_move(self, direction: int):
         value = self.engine.add("sub-pos", direction * 2, 0, 150)
-        self.osd("Subtitle position: %d" % value)
+        self.osd(tr("Subtitle position: %d") % value)
 
     def sub_reset(self):
         self.engine.set("sub-scale", 1.0)
         self.engine.set("sub-pos", int(self.settings["sub_pos"]))
         self.engine.set("sub-delay", 0)
-        self.osd("Subtitle size and position reset")
+        self.osd(tr("Subtitle size and position reset"))
 
     def sub_seek(self, direction: int):
         if self.has_file():
@@ -1113,13 +1162,14 @@ class Player(QWidget):
         self.engine.set("sub-codepage", codepage)
         if self.has_file():
             self.engine.cmd("sub-reload")
-        self.osd("Subtitle encoding: %s" % codepage)
+        label = next((text for text, cp in ENCODINGS if cp == codepage), codepage)
+        self.osd(tr("Subtitle encoding: %s") % tr(label))
 
     # -- video -----------------------------------------------------------------------------------
     def set_aspect(self, label: str, value: str):
         self.aspect_name = label
         self.engine.set("video-aspect-override", value)
-        self.osd("Aspect ratio: %s" % label)
+        self.osd(tr("Aspect ratio: %s") % tr(label))
 
     def set_display_mode(self, mode: str):
         self.display_mode = mode
@@ -1127,17 +1177,19 @@ class Player(QWidget):
         self.engine.set("panscan", 1.0 if mode == "fill" else 0.0)
         self.engine.set("video-unscaled", mode == "original")
         self.osd(
-            {
-                "fit": "Keep aspect ratio",
-                "fill": "Fill window (crop)",
-                "stretch": "Stretch to window",
-                "original": "Original size",
-            }[mode]
+            tr(
+                {
+                    "fit": "Keep aspect ratio",
+                    "fill": "Fill window (crop)",
+                    "stretch": "Stretch to window",
+                    "original": "Original size",
+                }[mode]
+            )
         )
 
     def zoom(self, delta: float):
         value = self.engine.add("video-zoom", delta, -2.0, 3.0)
-        self.osd("Zoom: %d%%" % round(2**value * 100))
+        self.osd(tr("Zoom: %d%%") % round(2**value * 100))
 
     def pan(self, dx: float, dy: float):
         if dx:
@@ -1150,40 +1202,43 @@ class Player(QWidget):
             self.engine.set(prop, 0)
         self.set_aspect("Default", "-1")
         self.set_display_mode("fit")
-        self.osd("Pan & Scan reset")
+        self.osd(tr("Pan & Scan reset"))
 
     def rotate(self, degrees):
         if degrees is None:
             degrees = (int(self.engine.get("video-rotate", 0) or 0) + 90) % 360
         self.engine.set("video-rotate", degrees)
-        self.osd("Rotation: %d°" % degrees)
+        self.osd(tr("Rotation: %d°") % degrees)
 
     def toggle_flip(self, name: str):
         self.flips[name] = not self.flips[name]
         self.engine.cmd("vf", "toggle", "@fp%s:%s" % (name, name))
         self.osd(
-            "%s: %s"
-            % ("Flip horizontally" if name == "hflip" else "Flip vertically", "on" if self.flips[name] else "off")
+            tr("%s: %s")
+            % (
+                tr("Flip horizontally" if name == "hflip" else "Flip vertically"),
+                tr("on") if self.flips[name] else tr("off"),
+            )
         )
 
     def image_adjust(self, prop: str, direction: int):
         value = self.engine.add(prop, direction * 2, -100, 100)
-        self.osd("%s: %+d" % (prop.capitalize(), value))
+        self.osd(tr("%s: %+d") % (tr(prop.capitalize()), value))
 
     def image_reset(self):
         for prop in ("brightness", "contrast", "saturation", "hue", "gamma"):
             self.engine.set(prop, 0)
-        self.osd("Image adjustments reset")
+        self.osd(tr("Image adjustments reset"))
 
     def toggle_deinterlace(self):
         value = not bool(self.engine.get("deinterlace", False))
         self.engine.set("deinterlace", value)
-        self.osd("Deinterlace: %s" % ("on" if value else "off"))
+        self.osd(tr("Deinterlace: %s") % (tr("on") if value else tr("off")))
 
     def set_hwdec(self, enabled: bool):
         self.settings["hwdec"] = bool(enabled)
         self.engine.set("hwdec", Engine.hwdec_value(enabled))
-        self.osd("Hardware decoding: %s" % ("on" if enabled else "off"))
+        self.osd(tr("Hardware decoding: %s") % (tr("on") if enabled else tr("off")))
 
     # -- audio -----------------------------------------------------------------------------------
     def set_volume(self, value: int):
@@ -1192,7 +1247,7 @@ class Player(QWidget):
         if value > 0 and self.state.get("mute"):
             self.engine.set("mute", False)
         self.volume.set_volume(value)
-        self.osd("Volume: %d%%" % value)
+        self.osd(tr("Volume: %d%%") % value)
 
     def volume_step(self, direction: int):
         self.set_volume(self.volume.volume + direction * int(self.settings["volume_step"]))
@@ -1200,12 +1255,12 @@ class Player(QWidget):
     def toggle_mute(self):
         muted = not bool(self.engine.get("mute", False))
         self.engine.set("mute", muted)
-        self.osd("Mute: %s" % ("on" if muted else "off"))
+        self.osd(tr("Mute: %s") % (tr("on") if muted else tr("off")))
 
     def audio_delay(self, delta):
         value = 0.0 if delta is None else round(float(self.engine.get("audio-delay", 0) or 0) + delta, 3)
         self.engine.set("audio-delay", value)
-        self.osd("Audio sync: %+.2f sec" % value)
+        self.osd(tr("Audio sync: %+.2f sec") % value)
 
     def set_audio_device(self, name: str):
         self.engine.set("audio-device", name)
@@ -1219,7 +1274,7 @@ class Player(QWidget):
         else:
             self.engine.cmd("af", "remove", "@fpnorm")
         self.normalize = bool(enabled)
-        self.osd("Normalize volume: %s" % ("on" if enabled else "off"))
+        self.osd(tr("Normalize volume: %s") % (tr("on") if enabled else tr("off")))
 
     def toggle_normalize(self):
         self.set_normalize(not self.normalize)
@@ -1240,20 +1295,20 @@ class Player(QWidget):
         folder = self.settings["screenshot_dir"]
         if not folder:
             pictures = QStandardPaths.writableLocation(QStandardPaths.PicturesLocation) or os.path.expanduser("~")
-            folder = os.path.join(pictures, "Samovar Lite")
+            folder = os.path.join(pictures, "Lumen")
         return os.path.expanduser(folder)
 
     def screenshot(self, mode: str = "video", clipboard: bool = False):
         if not self.has_file():
             return
         if clipboard:
-            path = os.path.join(tempfile.gettempdir(), "samovar-lite-clip-%d.png" % os.getpid())
+            path = os.path.join(tempfile.gettempdir(), "lumen-clip-%d.png" % os.getpid())
         else:
             folder = self._screenshot_dir()
             try:
                 os.makedirs(folder, exist_ok=True)
             except OSError:
-                self.osd("Cannot create folder: %s" % folder, 3500, error=True)
+                self.osd(tr("Cannot create folder: %s") % folder, 3500, error=True)
                 return
             stem = os.path.splitext(title_of(self.current_path or "frame"))[0][:80].replace("/", "_")
             pos = self._position()
@@ -1270,11 +1325,11 @@ class Player(QWidget):
         try:
             self.engine.mpv.command_async("screenshot-to-file", path, mode, callback=done)
         except Exception as exc:
-            self.osd("Screenshot failed: %s" % exc, 3500, error=True)
+            self.osd(tr("Screenshot failed: %s") % exc, 3500, error=True)
 
     def _on_screenshot(self, path: str, clipboard: bool, error: str):
         if error or not os.path.exists(path):
-            self.osd("Screenshot failed", 3500, error=True)
+            self.osd(tr("Screenshot failed"), 3500, error=True)
             return
         if clipboard:
             image = QImage(path)
@@ -1283,9 +1338,9 @@ class Player(QWidget):
                 os.remove(path)
             except OSError:
                 pass
-            self.osd("Frame copied to the clipboard")
+            self.osd(tr("Frame copied to the clipboard"))
         else:
-            self.osd("Saved: %s" % os.path.basename(path), 2500)
+            self.osd(tr("Saved: %s") % os.path.basename(path), 2500)
 
     def open_screenshot_folder(self):
         folder = self._screenshot_dir()
@@ -1384,10 +1439,10 @@ class Player(QWidget):
         if not self.has_file() or not self._has_video():
             return
         if self.isFullScreen() or self.isMaximized():
-            self.osd("Window size is not available in full screen")
+            self.osd(tr("Window size is not available in full screen"))
             return
         limited = self._fit_window(percent / 100.0)
-        self.osd("Window size: %d%%%s" % (percent, " (limited by screen)" if limited else ""))
+        self.osd(tr("Window size: %d%%%s") % (percent, tr(" (limited by screen)") if limited else ""))
 
     def toggle_autofit(self):
         self.settings["autofit"] = not self.settings["autofit"]
@@ -1409,10 +1464,10 @@ class Player(QWidget):
         self.settings["on_top"] = mode
         self.title.pin_btn.set_checked(mode != "never")
         if self._wayland and mode != "never":
-            self.osd("Always on top needs X11 mode: Preferences > General, or start with --x11", 4500)
+            self.osd(tr("Always on top needs X11 mode: Preferences > General, or start with --x11"), 4500)
             return
         self._apply_on_top()
-        self.osd({"never": "On top: never", "always": "On top: always", "playing": "On top: while playing"}[mode])
+        self.osd(tr({"never": "On top: never", "always": "On top: always", "playing": "On top: while playing"}[mode]))
 
     def cycle_on_top(self):
         order = ["never", "always", "playing"]
@@ -1449,9 +1504,9 @@ class Player(QWidget):
     def info_text(self, brief: bool = False) -> str:
         e = self.engine
         if not self.has_file():
-            return "No file is open."
+            return tr("No file is open.")
         path = self.current_path or ""
-        lines = ["File      %s" % (title_of(path) if brief else path)]
+        lines = [tr("File      %s") % (title_of(path) if brief else path)]
         details = [d for d in (human_size(e.get("file-size")), str(e.get("file-format", "") or "")) if d]
         if details:
             lines.append("          " + ", ".join(details))
@@ -1461,14 +1516,14 @@ class Player(QWidget):
             fps = e.get("container-fps") or e.get("estimated-vf-fps") or 0
             hw = self.state.get("hwdec-current") or "no"
             lines.append(
-                "Video     %s  %sx%s  %.3f fps  %s  %s"
+                tr("Video     %s  %sx%s  %.3f fps  %s  %s")
                 % (
                     str(video.get("codec") or "").upper(),
                     params.get("w", "?"),
                     params.get("h", "?"),
                     float(fps),
                     params.get("pixelformat", ""),
-                    "hardware (%s)" % hw if hw != "no" else "software",
+                    tr("hardware (%s)") % hw if hw != "no" else tr("software"),
                 )
             )
             bitrate = e.get("video-bitrate")
@@ -1477,19 +1532,19 @@ class Player(QWidget):
         audio = next((t for t in self.tracks() if t.get("type") == "audio" and t.get("selected")), None)
         if audio:
             ap = e.get("audio-params", {}) or {}
-            lang = LANGS.get(str(audio.get("lang") or "").lower(), audio.get("lang") or "")
+            lang = tr(LANGS.get(str(audio.get("lang") or "").lower(), audio.get("lang") or ""))
             lines.append(
-                "Audio     %s  %s Hz  %s ch  %s"
+                tr("Audio     %s  %s Hz  %s ch  %s")
                 % (str(audio.get("codec") or "").upper(), ap.get("samplerate", "?"), ap.get("channel-count", "?"), lang)
             )
         sub = next((t for t in self.tracks() if t.get("type") == "sub" and t.get("selected")), None)
         if sub:
             lines.append(
-                "Subtitle  %s  sync %+.1f sec"
+                tr("Subtitle  %s  sync %+.1f sec")
                 % (track_label(sub).replace("&&", "&"), float(e.get("sub-delay", 0) or 0))
             )
         lines.append(
-            "Playback  %s / %s  %.2fx  A/V %+.3f  dropped %s"
+            tr("Playback  %s / %s  %.2fx  A/V %+.3f  dropped %s")
             % (
                 fmt_time(self._position()),
                 fmt_time(self._duration()),
@@ -1500,12 +1555,12 @@ class Player(QWidget):
         )
         if not brief:
             lines.append("")
-            lines.append("Tracks")
+            lines.append(tr("Tracks"))
             for track in self.tracks():
                 lines.append(
                     "  %-6s %s%s"
                     % (
-                        track.get("type", ""),
+                        tr(track.get("type", "")),
                         track_label(track).replace("&&", "&"),
                         "  *" if track.get("selected") else "",
                     )
@@ -1513,17 +1568,17 @@ class Player(QWidget):
             chapters = self.state.get("chapter-list") or []
             if chapters:
                 lines.append("")
-                lines.append("Chapters")
+                lines.append(tr("Chapters"))
                 for i, chapter in enumerate(chapters, 1):
                     lines.append("  %2d. %s  %s" % (i, fmt_time(chapter.get("time", 0)), chapter.get("title") or ""))
             lines.append("")
-            lines.append("System")
+            lines.append(tr("System"))
             lines.append("  mpv      %s" % e.get("mpv-version", "?"))
             lines.append("  ffmpeg   %s" % e.get("ffmpeg-version", "?"))
-            lines.append("  display  %s, scale %.2f" % (QGuiApplication.platformName(), self.devicePixelRatioF()))
+            lines.append(tr("  display  %s, scale %.2f") % (QGuiApplication.platformName(), self.devicePixelRatioF()))
             if e.log_lines:
                 lines.append("")
-                lines.append("Recent engine messages")
+                lines.append(tr("Recent engine messages"))
                 lines.extend("  " + line for line in list(e.log_lines)[-15:])
         return "\n".join(lines)
 
@@ -1546,13 +1601,13 @@ class Player(QWidget):
 
     def open_files_dialog(self, append: bool = False):
         start = self.settings["last_dir"] or QStandardPaths.writableLocation(QStandardPaths.MoviesLocation)
-        files, _ = QFileDialog.getOpenFileNames(self, "Open File(s)", start, MEDIA_FILTER)
+        files, _ = QFileDialog.getOpenFileNames(self, tr("Open File(s)"), start, media_filter())
         if files:
             self.open_paths(files, append=append)
 
     def open_folder_dialog(self, append: bool = False):
         start = self.settings["last_dir"] or QStandardPaths.writableLocation(QStandardPaths.MoviesLocation)
-        folder = QFileDialog.getExistingDirectory(self, "Open Folder", start)
+        folder = QFileDialog.getExistingDirectory(self, tr("Open Folder"), start)
         if folder:
             self.open_paths([folder], append=append)
 
@@ -1563,12 +1618,12 @@ class Player(QWidget):
 
     def load_subtitle_dialog(self):
         if not self.has_file():
-            self.osd("Open a video first")
+            self.osd(tr("Open a video first"))
             return
         start = self.settings["last_sub_dir"] or self.settings["last_dir"] or ""
         if self.current_path and not is_url(self.current_path):
             start = os.path.dirname(self.current_path)
-        files, _ = QFileDialog.getOpenFileNames(self, "Load Subtitle", start, SUB_FILTER)
+        files, _ = QFileDialog.getOpenFileNames(self, tr("Load Subtitle"), start, sub_filter())
         if files:
             self.add_subtitles(files)
 
@@ -1576,10 +1631,10 @@ class Player(QWidget):
         if not self.has_file():
             return
         start = os.path.dirname(self.current_path) if self.current_path and not is_url(self.current_path) else ""
-        path, _ = QFileDialog.getOpenFileName(self, "Load External Audio", start, "All files (*)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("Load External Audio"), start, tr("All files (*)"))
         if path:
             self.engine.cmd("audio-add", path, "select")
-            self.osd("Audio: %s" % title_of(path), 2500)
+            self.osd(tr("Audio: %s") % title_of(path), 2500)
 
     def show_control_panel(self, tab: str | None = None):
         if self._panel is None:
@@ -1612,26 +1667,10 @@ class Player(QWidget):
             e.set("hwdec", Engine.hwdec_value(s["hwdec"]))
 
     def show_media_info(self):
-        TextDialog(self, "Playback/System Info", self.info_text()).exec()
+        TextDialog(self, tr("Playback/System Info"), self.info_text()).exec()
 
     def show_about(self):
-        e = self.engine
-        text = (
-            "Samovar Lite %s\n\n"
-            "A PotPlayer-style media player for Linux, built on libmpv and Qt.\n"
-            "Free software under the GNU GPL, version 3 or later.\n"
-            "Not affiliated with Kakao Corp. or PotPlayer.\n\n"
-            "mpv:     %s\nffmpeg:  %s\nQt:      %s (%s)\n\n"
-            "Right-click the video for the full menu.\n"
-            "Settings: ~/.config/samovar-lite/settings.json"
-        ) % (
-            __version__,
-            e.get("mpv-version", "?"),
-            e.get("ffmpeg-version", "?"),
-            __import__("PySide6").__version__,
-            QGuiApplication.platformName(),
-        )
-        TextDialog(self, "About", text, mono=False, size=(460, 300)).exec()
+        TextDialog(self, tr("About"), about_text(self.engine), mono=False, size=(460, 300)).exec()
 
     def quit(self):
         self.close()
@@ -1731,11 +1770,11 @@ class Player(QWidget):
         event.setDropAction(Qt.CopyAction)
         event.accept()
         if all(is_sub(p) for p in paths):
-            text = "Drop to load subtitle"
+            text = tr("Drop to load subtitle")
         elif event.modifiers() & Qt.ControlModifier:
-            text = "Drop to add to playlist"
+            text = tr("Drop to add to playlist")
         else:
-            text = "Drop to play"
+            text = tr("Drop to play")
         self.video_area.osd.set_center(text)
 
     def dragMoveEvent(self, event):
@@ -1832,14 +1871,14 @@ def start_server(player: Player) -> QLocalServer:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="samovar-lite", description="PotPlayer-style media player for Linux.")
+    parser = argparse.ArgumentParser(prog="lumen", description="PotPlayer-style media player for Linux.")
     parser.add_argument("files", nargs="*", help="media files, folders, playlists, subtitles or URLs")
     parser.add_argument("--x11", action="store_true", help="run through X11/XWayland (enables always-on-top)")
     parser.add_argument("--wayland", action="store_true", help="force native Wayland")
     parser.add_argument("--new", action="store_true", help="start a new instance instead of reusing a running one")
     parser.add_argument("-f", "--fullscreen", action="store_true", help="start in full screen")
     parser.add_argument("--verbose", action="store_true", help="print engine warnings to the terminal")
-    parser.add_argument("--version", action="version", version="Samovar Lite " + __version__)
+    parser.add_argument("--version", action="version", version="Lumen " + __version__)
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
 
     settings = Settings()
@@ -1850,16 +1889,17 @@ def main(argv: list[str] | None = None) -> int:
 
     paths = [p if is_url(p) else os.path.abspath(p) for p in args.files]
     app = QApplication(sys.argv[:1])
-    app.setApplicationName("Samovar Lite")
-    app.setApplicationDisplayName("Samovar Lite")
-    app.setDesktopFileName("samovar-lite")
+    i18n.set_language(settings["ui_language"])
+    app.setApplicationName("Lumen")
+    app.setApplicationDisplayName(tr("Lumen"))
+    app.setDesktopFileName("lumen")
     if not args.new and send_to_running(paths):
         return 0
     app.setStyle("Fusion")
     app.setPalette(skin.dark_palette())
     app.setFont(skin.font(13))
     app.setStyleSheet(skin.APP_QSS)
-    app.setWindowIcon(QIcon(skin.app_icon_pixmap()))
+    app.setWindowIcon(skin.app_icon())
 
     try:
         player = Player(settings, verbose=args.verbose)
@@ -1868,9 +1908,12 @@ def main(argv: list[str] | None = None) -> int:
 
         QMessageBox.critical(
             None,
-            "Samovar Lite",
-            "The playback engine could not start:\n\n%s\n\n"
-            "Install libmpv (sudo apt install libmpv2) or run ./setup.sh." % exc,
+            tr("Lumen"),
+            tr(
+                "The playback engine could not start:\n\n%s\n\n"
+                "Install libmpv (sudo apt install libmpv2) or run ./setup.sh."
+            )
+            % exc,
         )
         return 1
     if not args.new:

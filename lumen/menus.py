@@ -7,6 +7,7 @@ import os
 from PySide6.QtGui import QActionGroup
 from PySide6.QtWidgets import QMenu
 
+from .i18n import tr
 from .util import fmt_time, title_of
 
 LANGS = {
@@ -96,19 +97,23 @@ SPEEDS = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0, 4.0]
 
 def track_label(track: dict) -> str:
     lang = (track.get("lang") or "").lower()
-    name = LANGS.get(lang) or (lang.upper() if lang else "")
+    name = tr(LANGS.get(lang) or (lang.upper() if lang else ""))
     title = track.get("title") or ""
     if track.get("external") and track.get("external-filename"):
         title = os.path.basename(str(track["external-filename"]))
     parts = [p for p in (title, name) if p]
-    label = "%d. %s" % (track.get("id", 0), " - ".join(parts) if parts else "Track")
+    label = "%d. %s" % (track.get("id", 0), " - ".join(parts) if parts else tr("Track"))
     codec = track.get("codec")
     if codec:
         label += "  [%s]" % str(codec).upper()
     flags = [f for f in ("default", "forced", "external") if track.get(f)]
     if flags:
-        label += "  (" + ", ".join(flags) + ")"
+        label += "  (" + ", ".join(tr(f) for f in flags) + ")"
     return label.replace("&", "&&")
+
+
+def _menu(parent: QMenu, text: str) -> QMenu:
+    return parent.addMenu(tr(text))
 
 
 def _add(
@@ -120,7 +125,7 @@ def _add(
     enabled: bool = True,
     group: QActionGroup | None = None,
 ):
-    action = menu.addAction(text + ("      \t" + key if key else ""))
+    action = menu.addAction(tr(text) + ("      \t" + key if key else ""))
     if fn is not None:
         action.triggered.connect(lambda _=False: fn())
     if checked is not None:
@@ -165,14 +170,14 @@ def build_main_menu(p) -> QMenu:
     root = QMenu(p)
 
     _add(root, "Open File(s)...", p.open_files_dialog, "F3")
-    m = root.addMenu("Open")
+    m = _menu(root, "Open")
     _add(m, "Open File(s)...", p.open_files_dialog, "Ctrl+O")
     _add(m, "Open Folder...", p.open_folder_dialog, "F2")
     _add(m, "Open URL...", p.open_url_dialog, "Ctrl+U")
     m.addSeparator()
     _add(m, "Load Subtitle...", p.load_subtitle_dialog, "Alt+O", enabled=has)
     _add(m, "Load External Audio...", p.load_audio_dialog, enabled=has)
-    recent = root.addMenu("Recent Files")
+    recent = _menu(root, "Recent Files")
     for i, path in enumerate(s["recent"][:20], 1):
         action = _add(recent, "%d. %s" % (i, title_of(path).replace("&", "&&")), lambda path=path: p.open_paths([path]))
         action.setToolTip(path)
@@ -183,23 +188,23 @@ def build_main_menu(p) -> QMenu:
     root.addSeparator()
 
     # -- Playback --------------------------------------------------------------------------------
-    m = root.addMenu("Playback")
+    m = _menu(root, "Playback")
     _add(m, "Play / Pause", p.toggle_pause, "Space", enabled=has or p.playlist.count() > 0)
     _add(m, "Stop", p.stop, "F4", enabled=has)
     _add(m, "Previous File", p.prev_file, "PgUp", enabled=p.playlist.count() > 1)
     _add(m, "Next File", p.next_file, "PgDn", enabled=p.playlist.count() > 1)
     m.addSeparator()
-    j = m.addMenu("Jump")
+    j = _menu(m, "Jump")
     j.setEnabled(has)
     for label, key, amount in (
-        ("Back %d sec" % s["seek_small"], "Left", -s["seek_small"]),
-        ("Forward %d sec" % s["seek_small"], "Right", s["seek_small"]),
-        ("Back %d sec" % s["seek_medium"], "Ctrl+Left", -s["seek_medium"]),
-        ("Forward %d sec" % s["seek_medium"], "Ctrl+Right", s["seek_medium"]),
-        ("Back %d sec" % s["seek_large"], "Shift+Left", -s["seek_large"]),
-        ("Forward %d sec" % s["seek_large"], "Shift+Right", s["seek_large"]),
-        ("Back %d sec" % s["seek_huge"], "Ctrl+Alt+Left", -s["seek_huge"]),
-        ("Forward %d sec" % s["seek_huge"], "Ctrl+Alt+Right", s["seek_huge"]),
+        (tr("Back %d sec") % s["seek_small"], "Left", -s["seek_small"]),
+        (tr("Forward %d sec") % s["seek_small"], "Right", s["seek_small"]),
+        (tr("Back %d sec") % s["seek_medium"], "Ctrl+Left", -s["seek_medium"]),
+        (tr("Forward %d sec") % s["seek_medium"], "Ctrl+Right", s["seek_medium"]),
+        (tr("Back %d sec") % s["seek_large"], "Shift+Left", -s["seek_large"]),
+        (tr("Forward %d sec") % s["seek_large"], "Shift+Right", s["seek_large"]),
+        (tr("Back %d sec") % s["seek_huge"], "Ctrl+Alt+Left", -s["seek_huge"]),
+        (tr("Forward %d sec") % s["seek_huge"], "Ctrl+Alt+Right", s["seek_huge"]),
     ):
         _add(j, label, lambda amount=amount: p.seek_rel(amount), key)
     j.addSeparator()
@@ -208,7 +213,7 @@ def build_main_menu(p) -> QMenu:
     j.addSeparator()
     _add(j, "Previous Subtitle Line", lambda: p.sub_seek(-1))
     _add(j, "Next Subtitle Line", lambda: p.sub_seek(1))
-    sp = m.addMenu("Speed")
+    sp = _menu(m, "Speed")
     _add(sp, "Faster", lambda: p.change_speed(0.1), "C")
     _add(sp, "Slower", lambda: p.change_speed(-0.1), "X")
     _add(sp, "Normal", lambda: p.set_speed(1.0), "Z")
@@ -217,26 +222,26 @@ def build_main_menu(p) -> QMenu:
     speed = p.state.get("speed") or 1.0
     for value in SPEEDS:
         _add(sp, "%gx" % value, lambda value=value: p.set_speed(value), checked=abs(speed - value) < 0.005, group=group)
-    fr = m.addMenu("Frame Step")
+    fr = _menu(m, "Frame Step")
     fr.setEnabled(has)
     _add(fr, "Next Frame", lambda: p.frame_step(1), "F")
     _add(fr, "Previous Frame", lambda: p.frame_step(-1), "D")
-    ab = m.addMenu("A-B Repeat")
+    ab = _menu(m, "A-B Repeat")
     ab.setEnabled(has)
     a, b = p.state.get("ab-loop-a"), p.state.get("ab-loop-b")
     a = a if isinstance(a, (int, float)) else None
     b = b if isinstance(b, (int, float)) else None
-    _add(ab, "Set Start Point (A)" + ("   " + fmt_time(a) if a is not None else ""), lambda: p.ab_set("a"), "[")
-    _add(ab, "Set End Point (B)" + ("   " + fmt_time(b) if b is not None else ""), lambda: p.ab_set("b"), "]")
+    _add(ab, tr("Set Start Point (A)") + ("   " + fmt_time(a) if a is not None else ""), lambda: p.ab_set("a"), "[")
+    _add(ab, tr("Set End Point (B)") + ("   " + fmt_time(b) if b is not None else ""), lambda: p.ab_set("b"), "]")
     ab.addSeparator()
     _add(ab, "Clear A-B Repeat", p.ab_clear, "\\", enabled=a is not None or b is not None)
     chapters = p.state.get("chapter-list") or []
     if chapters:
-        ch = m.addMenu("Chapters")
+        ch = _menu(m, "Chapters")
         current = p.engine.get("chapter", -1)
         group = _group(ch)
         for i, chapter in enumerate(chapters):
-            title = str(chapter.get("title") or "Chapter %d" % (i + 1)).replace("&", "&&")
+            title = str(chapter.get("title") or tr("Chapter %d") % (i + 1)).replace("&", "&&")
             _add(
                 ch,
                 "%d. %s   %s" % (i + 1, title, fmt_time(chapter.get("time", 0))),
@@ -248,7 +253,7 @@ def build_main_menu(p) -> QMenu:
         _add(ch, "Previous Chapter", lambda: p.chapter_step(-1), "Shift+PgUp")
         _add(ch, "Next Chapter", lambda: p.chapter_step(1), "Shift+PgDn")
     m.addSeparator()
-    rp = m.addMenu("Repeat")
+    rp = _menu(m, "Repeat")
     group = _group(rp)
     for label, mode in (("Off", "off"), ("Current File", "one"), ("Playlist", "all")):
         _add(rp, label, lambda mode=mode: p.set_repeat(mode), checked=s["repeat"] == mode, group=group)
@@ -256,13 +261,13 @@ def build_main_menu(p) -> QMenu:
     _add(m, "Remember Playback Position", p.toggle_resume, checked=s["resume"])
 
     # -- Subtitles -------------------------------------------------------------------------------
-    m = root.addMenu("Subtitles")
+    m = _menu(root, "Subtitles")
     _add(m, "Show Subtitles", p.toggle_sub_visibility, "Alt+H", checked=p.state.get("sub-visibility", True))
     _add(m, "Load Subtitle...", p.load_subtitle_dialog, "Alt+O", enabled=has)
     m.addSeparator()
     add_tracks(m, p, "sub", with_off=True)
     m.addSeparator()
-    sec = m.addMenu("Secondary Subtitle")
+    sec = _menu(m, "Secondary Subtitle")
     sec.setEnabled(has)
     subs = [t for t in p.tracks() if t.get("type") == "sub"]
     second = p.engine.get("secondary-sid", False) if has else False
@@ -271,19 +276,19 @@ def build_main_menu(p) -> QMenu:
     for track in subs:
         tid = track.get("id")
         _add(sec, track_label(track), lambda tid=tid: p.set_secondary_sub(tid), checked=second == tid, group=group)
-    sy = m.addMenu("Subtitle Sync")
+    sy = _menu(m, "Subtitle Sync")
     sy.setEnabled(has)
     _add(sy, "0.5 sec Faster", lambda: p.sub_delay(-0.5), ",")
     _add(sy, "0.5 sec Slower", lambda: p.sub_delay(0.5), ".")
     _add(sy, "Reset Sync", lambda: p.sub_delay(None), "/")
-    sz = m.addMenu("Size and Position")
+    sz = _menu(m, "Size and Position")
     _add(sz, "Larger", lambda: p.sub_scale(0.1), "Alt+PgUp")
     _add(sz, "Smaller", lambda: p.sub_scale(-0.1), "Alt+PgDn")
     _add(sz, "Move Up", lambda: p.sub_move(-1), "Alt+Up")
     _add(sz, "Move Down", lambda: p.sub_move(1), "Alt+Down")
     sz.addSeparator()
     _add(sz, "Reset", p.sub_reset)
-    en = m.addMenu("Encoding")
+    en = _menu(m, "Encoding")
     group = _group(en)
     for label, codepage in ENCODINGS:
         _add(
@@ -297,8 +302,8 @@ def build_main_menu(p) -> QMenu:
     _add(m, "Subtitle Settings...", lambda: p.show_preferences("Subtitles"))
 
     # -- Video -----------------------------------------------------------------------------------
-    m = root.addMenu("Video")
-    ar = m.addMenu("Aspect Ratio")
+    m = _menu(root, "Video")
+    ar = _menu(m, "Aspect Ratio")
     group = _group(ar)
     for label, value in ASPECTS:
         _add(
@@ -308,7 +313,7 @@ def build_main_menu(p) -> QMenu:
             checked=p.aspect_name == label,
             group=group,
         )
-    dm = m.addMenu("Frame Size")
+    dm = _menu(m, "Frame Size")
     group = _group(dm)
     for label, mode in (
         ("Keep Aspect Ratio", "fit"),
@@ -317,7 +322,7 @@ def build_main_menu(p) -> QMenu:
         ("Original Size", "original"),
     ):
         _add(dm, label, lambda mode=mode: p.set_display_mode(mode), checked=p.display_mode == mode, group=group)
-    zm = m.addMenu("Pan && Scan")
+    zm = _menu(m, "Pan && Scan")
     _add(zm, "Zoom In", lambda: p.zoom(0.1), "Num 9")
     _add(zm, "Zoom Out", lambda: p.zoom(-0.1), "Num 1")
     zm.addSeparator()
@@ -327,7 +332,7 @@ def build_main_menu(p) -> QMenu:
     _add(zm, "Move Down", lambda: p.pan(0, 0.02), "Num 2")
     zm.addSeparator()
     _add(zm, "Reset", p.reset_geometry, "Num 5")
-    ro = m.addMenu("Rotate and Flip")
+    ro = _menu(m, "Rotate and Flip")
     group = _group(ro)
     rotation = int(p.engine.get("video-rotate", 0) or 0)
     for degrees in (0, 90, 180, 270):
@@ -336,34 +341,34 @@ def build_main_menu(p) -> QMenu:
     _add(ro, "Rotate 90° Clockwise", lambda: p.rotate(None), "Alt+K")
     _add(ro, "Flip Horizontally", lambda: p.toggle_flip("hflip"), "Ctrl+Z", checked=p.flips["hflip"])
     _add(ro, "Flip Vertically", lambda: p.toggle_flip("vflip"), "Ctrl+V", checked=p.flips["vflip"])
-    im = m.addMenu("Image Adjustments")
+    im = _menu(m, "Image Adjustments")
     for label, prop, minus, plus in (
         ("Brightness", "brightness", "W", "E"),
         ("Contrast", "contrast", "R", "T"),
         ("Saturation", "saturation", "Y", "U"),
         ("Hue", "hue", "I", "O"),
     ):
-        _add(im, label + " -", lambda prop=prop: p.image_adjust(prop, -1), minus)
-        _add(im, label + " +", lambda prop=prop: p.image_adjust(prop, 1), plus)
+        _add(im, tr(label) + " -", lambda prop=prop: p.image_adjust(prop, -1), minus)
+        _add(im, tr(label) + " +", lambda prop=prop: p.image_adjust(prop, 1), plus)
     im.addSeparator()
     _add(im, "Reset", p.image_reset, "Q")
     m.addSeparator()
     _add(m, "Deinterlace", p.toggle_deinterlace, checked=bool(p.engine.get("deinterlace", False)))
-    hw = m.addMenu("Hardware Acceleration")
+    hw = _menu(m, "Hardware Acceleration")
     group = _group(hw)
     _add(hw, "Use Hardware Decoding", lambda: p.set_hwdec(True), checked=s["hwdec"], group=group)
     _add(hw, "Software Decoding", lambda: p.set_hwdec(False), checked=not s["hwdec"], group=group)
     hw.addSeparator()
     active = p.state.get("hwdec-current") or "no"
-    _add(hw, "Active: " + ("none (software)" if active == "no" else str(active)), enabled=False)
+    _add(hw, tr("Active: %s") % (tr("none (software)") if active == "no" else str(active)), enabled=False)
     videos = [t for t in p.tracks() if t.get("type") == "video" and not t.get("albumart")]
     if len(videos) > 1:
-        vt = m.addMenu("Video Track")
+        vt = _menu(m, "Video Track")
         add_tracks(vt, p, "video", with_off=False)
 
     # -- Audio -----------------------------------------------------------------------------------
-    m = root.addMenu("Audio")
-    st = m.addMenu("Select Audio Stream")
+    m = _menu(root, "Audio")
+    st = _menu(m, "Select Audio Stream")
     add_tracks(st, p, "audio", with_off=False)
     _add(m, "Load External Audio...", p.load_audio_dialog, enabled=has)
     m.addSeparator()
@@ -371,39 +376,39 @@ def build_main_menu(p) -> QMenu:
     _add(m, "Volume Down", lambda: p.volume_step(-1), "Down")
     _add(m, "Mute", p.toggle_mute, "M", checked=bool(p.state.get("mute")))
     m.addSeparator()
-    sy = m.addMenu("Audio Sync")
+    sy = _menu(m, "Audio Sync")
     sy.setEnabled(has)
     _add(sy, "0.05 sec Faster", lambda: p.audio_delay(-0.05), "Shift+,")
     _add(sy, "0.05 sec Slower", lambda: p.audio_delay(0.05), "Shift+.")
     _add(sy, "Reset Sync", lambda: p.audio_delay(None), "Shift+/")
-    dv = m.addMenu("Output Device")
+    dv = _menu(m, "Output Device")
     group = _group(dv)
     current = p.engine.get("audio-device", "auto")
     for device in p.engine.get("audio-device-list", []) or []:
         name = device.get("name")
         label = str(device.get("description") or name).replace("&", "&&")
         if name == "auto":
-            label = "Auto (system default)"
+            label = tr("Auto (system default)")
         _add(dv, label, lambda name=name: p.set_audio_device(name), checked=name == current, group=group)
     _add(m, "Normalize Volume", p.toggle_normalize, checked=p.normalize)
     _add(m, "Equalizer...", lambda: p.show_control_panel("Audio"), "F7")
 
     # -- Misc ------------------------------------------------------------------------------------
-    m = root.addMenu("Misc")
+    m = _menu(root, "Misc")
     _add(m, "Save Current Frame", lambda: p.screenshot("video"), "Ctrl+E", enabled=has)
     _add(m, "Save Current Frame (With Subtitles)", lambda: p.screenshot("subtitles"), "Ctrl+Alt+E", enabled=has)
     _add(m, "Copy Current Frame", lambda: p.screenshot("video", True), "Ctrl+C", enabled=has)
     _add(m, "Copy Current Frame (With Subtitles)", lambda: p.screenshot("subtitles", True), "Ctrl+Alt+C", enabled=has)
     _add(m, "Open Screenshot Folder", p.open_screenshot_folder)
     m.addSeparator()
-    ot = m.addMenu("On Top")
+    ot = _menu(m, "On Top")
     group = _group(ot)
     for label, mode in (("Never", "never"), ("Always", "always"), ("While Playing", "playing")):
         _add(ot, label, lambda mode=mode: p.set_on_top(mode), checked=s["on_top"] == mode, group=group)
     _add(m, "Playback Information (OSD)", p.toggle_info, "Tab", checked=p.info_visible)
     root.addSeparator()
 
-    ws = root.addMenu("Window Size")
+    ws = _menu(root, "Window Size")
     for pct, key in ((50, "1"), (100, "2"), (150, "3"), (200, "4")):
         _add(ws, "%d%%" % pct, lambda pct=pct: p.set_window_scale(pct), key, enabled=has)
     ws.addSeparator()

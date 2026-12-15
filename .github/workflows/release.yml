@@ -19,7 +19,7 @@ jobs:
           python-version: "3.12"
       - name: Tag must match the package version
         run: |
-          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' samovar_lite/__init__.py)
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' lumen/__init__.py)
           echo "package version: $version, tag: $GITHUB_REF_NAME"
           test "v$version" = "$GITHUB_REF_NAME"
           echo "VERSION=$version" >> "$GITHUB_ENV"
@@ -38,13 +38,13 @@ jobs:
             echo "### Install"
             echo
             echo '```sh'
-            echo "git clone --branch $GITHUB_REF_NAME https://github.com/${GITHUB_REPOSITORY}.git && cd samovar-lite && ./install.sh"
+            echo "git clone --branch $GITHUB_REF_NAME https://github.com/${GITHUB_REPOSITORY}.git && cd lumen && ./install.sh"
             echo '```'
             echo
-            echo "or, with libmpv already installed: \`pipx install samovar_lite-$VERSION-py3-none-any.whl\`"
+            echo "or, with libmpv already installed: \`pipx install lumen_player-$VERSION-py3-none-any.whl\`"
           } >> notes.md
           cat notes.md
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Samovar Lite $VERSION" --notes-file notes.md --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Lumen $VERSION" --notes-file notes.md --verify-tag

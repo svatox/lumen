@@ -14,10 +14,15 @@ from PySide6.QtGui import QOpenGLContext
 from PySide6.QtOpenGL import QOpenGLFramebufferObject
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 
-# Source checkouts may carry a libmpv unpacked by install.sh; SAMOVAR_LITE_LIBMPV overrides both.
+
+def _env(name: str) -> str:
+    """Read a LUMEN_* variable; the earlier SAMOVAR_LITE_* spelling is still accepted."""
+    return os.environ.get("LUMEN_" + name) or os.environ.get("SAMOVAR_LITE_" + name) or ""
+
+
+# Source checkouts may carry a libmpv unpacked by install.sh; LUMEN_LIBMPV overrides both.
 _VENDORED = Path(
-    os.environ.get("SAMOVAR_LITE_LIBMPV")
-    or Path(__file__).resolve().parent.parent / "vendor/libmpv/usr/lib/x86_64-linux-gnu/libmpv.so.2"
+    _env("LIBMPV") or Path(__file__).resolve().parent.parent / "vendor/libmpv/usr/lib/x86_64-linux-gnu/libmpv.so.2"
 )
 
 OBSERVED = (
@@ -54,7 +59,7 @@ def import_mpv():
     def find(name):
         if name != "mpv":
             return original(name)
-        if os.environ.get("SAMOVAR_LITE_LIBMPV") and _VENDORED.exists():
+        if _env("LIBMPV") and _VENDORED.exists():
             return str(_VENDORED)
         return original(name) or (str(_VENDORED) if _VENDORED.exists() else None)
 
@@ -92,7 +97,7 @@ class Engine(QObject):
             "volume_max": 100,
             "volume": max(0, min(100, int(settings["volume"]))),
             "mute": bool(settings["mute"]),
-            "audio_client_name": "Samovar Lite",
+            "audio_client_name": "Lumen",
             "screenshot_format": "png",
             "sub_auto": settings["sub_auto"],
             "sub_file_paths": "sub:subs:Sub:Subs:subtitles:Subtitles",
@@ -113,7 +118,7 @@ class Engine(QObject):
             options["sub_font"] = settings["sub_font"]
         if silent:
             options["ao"] = "null"
-        level = os.environ.get("SAMOVAR_LITE_LOGLEVEL") or ("v" if verbose else "warn")
+        level = _env("LOGLEVEL") or ("v" if verbose else "warn")
         try:
             self.mpv = self.lib.MPV(log_handler=self._on_log, loglevel=level, **options)
         except Exception:
@@ -164,9 +169,9 @@ class Engine(QObject):
         There (seen with Mesa 26 on Raptor Lake) the lookup texture of a scaler can come up with
         garbage when the scaler is rebuilt for a new video size after subtitles were drawn, which
         shows as black horizontal stripes over the picture. The fixed-function scalers are not
-        affected. Set SAMOVAR_LITE_NO_GPU_WORKAROUNDS=1 to keep mpv's default scalers.
+        affected. Set LUMEN_NO_GPU_WORKAROUNDS=1 to keep mpv's default scalers.
         """
-        if os.environ.get("SAMOVAR_LITE_NO_GPU_WORKAROUNDS") or "intel" not in self.gl_renderer.lower():
+        if _env("NO_GPU_WORKAROUNDS") or "intel" not in self.gl_renderer.lower():
             return
         workarounds = (
             ("scale", "bicubic_fast"),

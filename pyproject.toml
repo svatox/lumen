@@ -3,15 +3,15 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "samovar-lite"
+name = "lumen-player"
 dynamic = ["version"]
-description = "PotPlayer-style media player for Linux, built on libmpv and Qt"
+description = "Lumen (流明): a PotPlayer-style media player for Linux, built on libmpv and Qt"
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "Ali Milani" }]
-keywords = ["video", "media player", "mpv", "libmpv", "qt", "pyside6", "linux", "wayland", "subtitles"]
+keywords = ["lumen", "video", "media player", "mpv", "libmpv", "qt", "pyside6", "linux", "wayland", "subtitles"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: X11 Applications :: Qt",
@@ -34,21 +34,19 @@ dependencies = [
 dev = ["pytest>=8", "ruff==0.16.10"]
 
 [project.gui-scripts]
-samovar-lite = "samovar_lite.app:main"
+lumen = "lumen.app:main"
 
 [project.urls]
-Homepage = "https://github.com/AliMilani/samovar-lite"
-Issues = "https://github.com/AliMilani/samovar-lite/issues"
-Changelog = "https://github.com/AliMilani/samovar-lite/blob/main/CHANGELOG.md"
+Upstream = "https://github.com/AliMilani/samovar-lite"
 
 [tool.hatch.version]
-path = "samovar_lite/__init__.py"
+path = "lumen/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["samovar_lite"]
+packages = ["lumen"]
 
 [tool.hatch.build.targets.sdist]
-include = ["samovar_lite", "tests", "install.sh", "README.md", "CHANGELOG.md", "LICENSE"]
+include = ["lumen", "tests", "install.sh", "README.md", "README.en.md", "CHANGELOG.md", "LICENSE", "docs"]
 
 [tool.ruff]
 line-length = 120

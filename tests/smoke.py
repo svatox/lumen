@@ -16,7 +16,7 @@ import time
 import warnings
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WORK = tempfile.mkdtemp(prefix="samovar-lite-smoke-")
+WORK = tempfile.mkdtemp(prefix="lumen-smoke-")
 os.environ["XDG_CONFIG_HOME"] = os.path.join(WORK, "config")
 sys.path.insert(0, ROOT)
 if os.environ.get("WAYLAND_DISPLAY") and not os.environ.get("QT_QPA_PLATFORM"):
@@ -27,9 +27,9 @@ from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from samovar_lite import skin
-from samovar_lite.app import Player
-from samovar_lite.settings import Settings
+from lumen import i18n, skin
+from lumen.app import Player
+from lumen.settings import Settings
 
 warnings.simplefilter("ignore", DeprecationWarning)
 FAILED = []
@@ -98,12 +98,17 @@ def main():
     app.setStyle("Fusion")
     app.setPalette(skin.dark_palette())
     app.setStyleSheet(skin.APP_QSS)
-    p = Player(Settings(), silent=True)
+    settings = Settings()
+    i18n.set_language(settings["ui_language"])
+    p = Player(settings, silent=True)
     p.show()
     wait_until(lambda: p._gl_ready, 15)
     e = p.engine
     print(f"platform: {app.platformName()}, mpv: {e.get('mpv-version')}, renderer: {e.gl_renderer}")
     check("idle: logo shown, nothing loaded", p.video_area.logo.isVisible() and not p.has_file())
+    check("title bar shows the Lumen brand", p.title.menu_btn.text == i18n.tr("Lumen"), p.title.menu_btn.text)
+    icon_sizes = p.windowIcon().availableSizes()
+    check("application icon provides several sizes", len(icon_sizes) >= 6, icon_sizes)
 
     mime = QMimeData()
     mime.setUrls([QUrl.fromLocalFile(one)])
@@ -111,7 +116,7 @@ def main():
     enter = QDragEnterEvent(centre.toPoint(), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier)
     QApplication.sendEvent(p, enter)
     hint = p.video_area.osd.center_text
-    check("drag over the window is accepted with a hint", enter.isAccepted() and hint == "Drop to play", hint)
+    check("drag over the window is accepted with a hint", enter.isAccepted() and hint == i18n.tr("Drop to play"), hint)
     QApplication.sendEvent(p, QDropEvent(centre, Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier))
     started = wait_until(lambda: p._file_ready and p._last_pos > 1.0, 20)
     check("dropping a video plays it", started and p.current_path == one, (p.current_path, p._last_pos))
@@ -174,9 +179,25 @@ def main():
     resumed = wait_until(lambda: p._file_ready and p._last_pos > 11, 20)
     check("playback position is remembered", resumed and p._last_pos < 20, p._last_pos)
 
+    p.apply_language("zh_CN")
+    switched = (
+        p.playlist.add_btn.text == "添加"
+        and p.ctrl.play_btn.toolTip() == "播放/暂停 (Space)"
+        and p.title.pin_btn.toolTip() == "窗口置顶 (Ctrl+T)"
+        and p.title.menu_btn.text == "流明"
+        and p.windowTitle().endswith(" - 流明")
+    )
+    check("switching the interface language retranslates the window", switched, p.playlist.add_btn.text)
+    p.apply_language("en")
+    check(
+        "switching back restores English",
+        p.playlist.add_btn.text == "Add" and p.title.menu_btn.text == "Lumen" and p.windowTitle().endswith(" - Lumen"),
+        "%s / %s" % (p.playlist.add_btn.text, p.title.menu_btn.text),
+    )
+
     p.close()
     wait(300)
-    check("settings were written", os.path.exists(os.path.join(WORK, "config", "samovar-lite", "settings.json")))
+    check("settings were written", os.path.exists(os.path.join(WORK, "config", "lumen", "settings.json")))
     shutil.rmtree(WORK, ignore_errors=True)
     print("\n" + ("ALL PASSED" if not FAILED else "FAILED: " + ", ".join(FAILED)))
     return 1 if FAILED else 0

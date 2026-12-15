@@ -1,7 +1,7 @@
 #!/bin/sh
-# Samovar Lite installer for the current user.
+# Lumen installer for the current user.
 #
-#   ./install.sh               install or update: Python environment, `samovar-lite` command, menu entry
+#   ./install.sh               install or update: Python environment, `lumen` command, menu entry
 #   ./install.sh --no-desktop  only build the environment in .venv (development, CI)
 #   ./install.sh --remove      remove the command and the menu entry again
 #
@@ -12,14 +12,34 @@ DIR="$(dirname "$(readlink -f "$0")")"
 cd "$DIR"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 APPS="$DATA/applications"
-ICONS="$DATA/icons/hicolor/256x256/apps"
+ICONS="$DATA/icons/hicolor"
+ICON_SIZES="16 22 24 32 36 48 64 72 96 128 192 256 512"
 BIN="$HOME/.local/bin"
 VENDORED="$DIR/vendor/libmpv/usr/lib/x86_64-linux-gnu/libmpv.so.2"
 
+update_icon_cache() {
+    if command -v gtk-update-icon-cache >/dev/null 2>&1 && [ -d "$ICONS" ]; then
+        gtk-update-icon-cache -f -t "$ICONS" >/dev/null 2>&1 || true
+    fi
+}
+
+# Installations from before the rename to Lumen are removed on install and uninstall.
+remove_old_name() {
+    rm -f "$APPS/samovar-lite.desktop" "$BIN/samovar-lite" "$DIR/.venv/bin/samovar-lite"
+    for size in $ICON_SIZES; do
+        rm -f "$ICONS/${size}x${size}/apps/samovar-lite.png"
+    done
+}
+
 if [ "$1" = "--remove" ]; then
-    rm -f "$APPS/samovar-lite.desktop" "$ICONS/samovar-lite.png" "$BIN/samovar-lite"
+    rm -f "$APPS/lumen.desktop" "$BIN/lumen"
+    for size in $ICON_SIZES; do
+        rm -f "$ICONS/${size}x${size}/apps/lumen.png"
+    done
+    remove_old_name
+    update_icon_cache
     update-desktop-database "$APPS" 2>/dev/null || true
-    echo "Removed the samovar-lite command and menu entry. Settings stay in ~/.config/samovar-lite."
+    echo "Removed the lumen command and menu entry. Settings stay in ~/.config/lumen."
     exit 0
 fi
 
@@ -72,37 +92,40 @@ if ! libmpv_ok; then
 fi
 
 if [ "$1" = "--no-desktop" ]; then
-    echo "Environment ready: $DIR/.venv/bin/samovar-lite"
+    echo "Environment ready: $DIR/.venv/bin/lumen"
     exit 0
 fi
 
-# 3. Command, icon and menu entry
-mkdir -p "$APPS" "$ICONS" "$BIN"
-ln -sf "$DIR/.venv/bin/samovar-lite" "$BIN/samovar-lite"
-QT_QPA_PLATFORM=offscreen .venv/bin/python -c "
-import sys
-from PySide6.QtGui import QGuiApplication
-from samovar_lite import skin
-app = QGuiApplication(sys.argv[:1])
-skin.app_icon_pixmap(256).save(sys.argv[1])
-" "$ICONS/samovar-lite.png"
-cat > "$APPS/samovar-lite.desktop" <<DESKTOP
+# 3. Command, icons and menu entry
+mkdir -p "$APPS" "$BIN"
+ln -sf "$DIR/.venv/bin/lumen" "$BIN/lumen"
+remove_old_name
+for size in $ICON_SIZES; do
+    icon_dir="$ICONS/${size}x${size}/apps"
+    mkdir -p "$icon_dir"
+    cp "$DIR/lumen/assets/icons/$size.png" "$icon_dir/lumen.png"
+done
+update_icon_cache
+cat > "$APPS/lumen.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=Samovar Lite
+Name=Lumen
+Name[zh_CN]=流明
 GenericName=Media Player
+GenericName[zh_CN]=媒体播放器
 Comment=Play videos and music
-Exec="$DIR/.venv/bin/samovar-lite" %U
-Icon=samovar-lite
+Comment[zh_CN]=播放视频和音乐
+Exec="$DIR/.venv/bin/lumen" %U
+Icon=lumen
 Terminal=false
 Categories=AudioVideo;Video;Player;
-StartupWMClass=samovar-lite
+StartupWMClass=lumen
 MimeType=video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;video/mpeg;video/x-flv;video/x-ms-wmv;video/mp2t;video/3gpp;video/ogg;video/x-m4v;audio/mpeg;audio/flac;audio/x-flac;audio/mp4;audio/ogg;audio/x-wav;audio/wav;audio/aac;audio/x-matroska;audio/opus;application/x-subrip;application/vnd.apple.mpegurl;audio/x-mpegurl;
 DESKTOP
 update-desktop-database "$APPS" 2>/dev/null || true
 
-echo "Installed. Start Samovar Lite from the application menu, or run: samovar-lite movie.mkv"
+echo "Installed. Start Lumen from the application menu, or run: lumen movie.mkv"
 case ":$PATH:" in
     *":$BIN:"*) ;;
-    *) echo "Note: $BIN is not on your PATH yet; log out and in again, or run $BIN/samovar-lite" ;;
+    *) echo "Note: $BIN is not on your PATH yet; log out and in again, or run $BIN/lumen" ;;
 esac

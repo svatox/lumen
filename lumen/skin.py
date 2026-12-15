@@ -1,11 +1,23 @@
-"""Skin: colours, metrics, fonts and hand-drawn vector glyphs (no bitmap assets)."""
+"""Skin: colours, metrics, fonts, hand-drawn vector glyphs and the bundled app icon."""
 
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPalette, QPen, QPolygonF
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QIcon,
+    QImage,
+    QPainter,
+    QPainterPath,
+    QPalette,
+    QPen,
+    QPixmap,
+    QPolygonF,
+)
 
 # -- colours -------------------------------------------------------------------------------------
 BG = QColor("#1e1e1e")
@@ -39,7 +51,7 @@ VOLUME_W = 102
 MENU_BTN_W = 88
 TITLE_BTN_W = 24
 
-FONT_FAMILIES = ["Segoe UI", "Noto Sans", "Ubuntu Sans", "Ubuntu", "DejaVu Sans"]
+FONT_FAMILIES = ["Segoe UI", "Noto Sans", "Ubuntu Sans", "Ubuntu", "DejaVu Sans", "Noto Sans CJK SC"]
 
 
 def font(px: int = 12, bold: bool = False) -> QFont:
@@ -270,7 +282,7 @@ def draw_icon(p: QPainter, name: str, cx: float, cy: float, color: QColor):
 _LOGO_PATHS: dict[str, QPainterPath] = {}
 
 
-def draw_logo(p: QPainter, cx: float, cy: float, scale: float = 1.0, text: str = "Samovar Lite"):
+def draw_logo(p: QPainter, cx: float, cy: float, scale: float = 1.0, text: str = "Lumen"):
     """Idle-screen watermark: a dark disc with a play triangle, and the application name beside it."""
     path = _LOGO_PATHS.get(text)
     if path is None:
@@ -304,42 +316,39 @@ def draw_logo(p: QPainter, cx: float, cy: float, scale: float = 1.0, text: str =
     p.restore()
 
 
+_ASSETS = Path(__file__).resolve().parent / "assets"
+# Exact-size PNGs shipped with the package and installed into hicolor; also used for QIcon.
+APP_ICON_SIZES = (16, 22, 24, 32, 36, 48, 64, 72, 96, 128, 192, 256, 512)
+_ICON_CACHE: dict[int, QPixmap] = {}
+
+
 def app_icon_pixmap(size: int = 256):
-    """Application icon, drawn at run time: a yellow samovar with a play symbol on a dark tile."""
-    from PySide6.QtGui import QPixmap
-
-    pm = QPixmap(size, size)
-    pm.fill(Qt.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.Antialiasing, True)
-    p.scale(size / 100.0, size / 100.0)
-    p.setPen(Qt.NoPen)
-    p.setBrush(BG)
-    p.drawRoundedRect(QRectF(6, 6, 88, 88), 20, 20)
-
-    p.setBrush(ACCENT)
-    p.drawEllipse(QPointF(50, 19), 3.6, 3.6)  # finial
-    p.drawPolygon(QPolygonF([QPointF(43, 25), QPointF(57, 25), QPointF(63, 32), QPointF(37, 32)]))  # lid
-    body = QPainterPath()
-    body.moveTo(34, 34)
-    body.cubicTo(22, 43, 27, 61, 42, 69)
-    body.lineTo(58, 69)
-    body.cubicTo(73, 61, 78, 43, 66, 34)
-    body.closeSubpath()
-    play = QPainterPath()
-    play.addPolygon(QPolygonF([QPointF(45, 42), QPointF(45, 60), QPointF(60, 51)]))
-    play.closeSubpath()
-    p.drawPath(body.subtracted(play))
-    p.drawRect(QRectF(45, 69, 10, 4))  # neck
-    p.drawPolygon(QPolygonF([QPointF(37, 73), QPointF(63, 73), QPointF(69, 81), QPointF(31, 81)]))  # base
-    handles = QPen(ACCENT, 3.6)
-    handles.setCapStyle(Qt.RoundCap)
-    p.setPen(handles)
-    p.setBrush(Qt.NoBrush)
-    for sign in (-1, 1):
-        handle = QPainterPath()
-        handle.moveTo(50 + sign * 19, 40)
-        handle.cubicTo(50 + sign * 33, 38, 50 + sign * 33, 55, 50 + sign * 21, 55)
-        p.drawPath(handle)
-    p.end()
+    """Application icon from the bundled artwork, scaled to ``size`` pixels."""
+    cached = _ICON_CACHE.get(size)
+    if cached is not None:
+        return cached
+    pm = QPixmap()
+    exact = _ASSETS / "icons" / ("%d.png" % size)
+    if exact.exists():
+        pm.load(str(exact))
+    if pm.isNull():
+        master = QImage(str(_ASSETS / "app-icon.png"))
+        if master.isNull():
+            pm = QPixmap(size, size)
+            pm.fill(Qt.transparent)
+        else:
+            pm = QPixmap.fromImage(master.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+    _ICON_CACHE[size] = pm
     return pm
+
+
+def app_icon():
+    """The application icon as a multi-size QIcon.
+
+    Qt only sets a non-empty _NET_WM_ICON (the icon window managers and docks read) when the icon
+    has several sizes; a QIcon built from one large pixmap leaves the window without an icon.
+    """
+    icon = QIcon()
+    for size in APP_ICON_SIZES:
+        icon.addPixmap(app_icon_pixmap(size))
+    return icon

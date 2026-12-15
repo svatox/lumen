@@ -10,3 +10,16 @@ dist/
 
 # libmpv unpacked by install.sh when the system has none
 vendor/
+
+# Local notes and agent instructions (not part of the project)
+LOCAL-INSTALL-NOTES.md
+AGENT.md
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.claude/
+.cursor/
+.cursorrules
+.windsurf/
+.codex/
+.aider*
